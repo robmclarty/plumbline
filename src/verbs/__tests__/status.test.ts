@@ -592,6 +592,11 @@ describe('status --json prints the state as data', () => {
     // The work changed after the card showed, with the same counts: another card.
     writeFileSync(join(dir, 'src', 'b.ts'), 'export const b = 2\n')
     expect(read(dir).card?.hash).not.toBe(card?.hash)
+    // A binary file's patch says only that it differs, so its bytes move the hash too.
+    writeFileSync(join(dir, 'src', 'logo.bin'), Buffer.from([0, 1, 2, 0, 255]))
+    const withBinary = read(dir).card?.hash
+    writeFileSync(join(dir, 'src', 'logo.bin'), Buffer.from([0, 1, 9, 0, 255]))
+    expect(read(dir).card?.hash).not.toBe(withBinary)
   })
 
   it('carries the plan card on the table once it has shown, and a plan edit makes it another card', async () => {

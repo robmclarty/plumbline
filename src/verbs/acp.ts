@@ -278,14 +278,20 @@ export function acp(cwd: string, args: ReadonlyArray<string>): Promise<number> {
 
   const proxy = createAcpProxy({ toClient, toChild, readStatus, readMark, refusal, now: () => performance.now(), log: say })
 
-  /** Hand one line from a side to the proxy; a line that is not JSON passes on as it came. */
+  /**
+   * Hand one line from a side to the proxy. A line from the client that is not
+   * JSON passes on to the agent as it came; one from the agent is dropped, so
+   * nothing reaches the editor that the proxy has not read as a message, and a
+   * line two parsers would read differently cannot go around its checks.
+   */
   const handle = (line: string, from: 'client' | 'child'): void => {
     if (line.trim() === '') return
     let parsed: unknown
     try {
       parsed = JSON.parse(line)
     } catch {
-      writeLine(line, from === 'client' ? 'child' : 'client')
+      if (from === 'client') writeLine(line, 'child')
+      else say('dropped a line from the agent that is not JSON')
       return
     }
     if (!isMessage(parsed)) {

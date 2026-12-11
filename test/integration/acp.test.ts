@@ -229,7 +229,7 @@ function agentGot(run: Run, method: string): ReadonlyArray<Message> {
 const promptText = (m: Message): string => ((m.params?.['prompt'] as ReadonlyArray<{ text?: string }> | undefined) ?? []).map((b) => b.text ?? '').join('')
 
 describe('plumbbob acp, end to end', () => {
-  it('passes a session through both ways, keeps U+2028 inside a message, and passes a line that is not JSON on as it came', async () => {
+  it('passes a session through both ways, keeps U+2028 inside a message, passes a line that is not JSON from the client on, and drops one from the agent', async () => {
     const dir = makeTempDir()
     const run = await runAcp(dir, [
       rpc({ id: 0, method: 'initialize', params: { protocolVersion: 1, clientInfo: { name: 'test', version: '1' } } }),
@@ -239,8 +239,10 @@ describe('plumbbob acp, end to end', () => {
     ])
     expect(run.code).toBe(0)
     const out = run.stdout.split('\n').filter((l) => l !== '')
-    expect(out).toContain('not json from the agent')
-    const parsed = out.filter((l) => l !== 'not json from the agent').map((l) => JSON.parse(l) as Record<string, unknown>)
+    // A line from the agent that is not JSON never reaches the editor.
+    expect(out).not.toContain('not json from the agent')
+    expect(run.stderr).toContain('dropped a line from the agent that is not JSON')
+    const parsed = out.map((l) => JSON.parse(l) as Record<string, unknown>)
     expect(parsed.map((m) => m['id'] ?? m['method'])).toEqual([0, 1, 'session/update', 2])
     // The agent was asked for ACP version 1.
     expect(parsed[0]).toMatchObject({ result: { protocolVersion: 1, version: 'v1' } })

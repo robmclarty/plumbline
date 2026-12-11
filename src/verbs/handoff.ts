@@ -56,6 +56,7 @@ import {
   diffNumstat,
   diffPatch,
   findRepoRoot,
+  headSha,
 } from '../lib/git.ts'
 import { blocks, cell, notice, printEnding, type StateRow, stateTable } from '../lib/notice.ts'
 import { hasStep } from '../lib/steplist.ts'
@@ -823,6 +824,19 @@ export type TableCard = {
 }
 
 /**
+ * A digest of a changed file's bytes as they are on disk, or `gone` for one
+ * deleted. The card's hash takes it beside the patch, since the patch says only
+ * "binary files differ" for a binary file and would read two versions alike.
+ */
+function fileDigest(root: string, path: string): string {
+  try {
+    return createHash('sha256').update(readFileSync(join(root, path))).digest('hex')
+  } catch {
+    return 'gone'
+  }
+}
+
+/**
  * What a card waiting on the person asks them to approve, read from the
  * session and written nowhere: no PAUSE or STOP stamp, no RELAY record, and
  * the detail file left as it lies. It is the card's substance, not the card:
@@ -850,8 +864,10 @@ export function tableCard(root: string, slug: string | null, which: TableCardKin
     const { ladder, worst } = foldVerdict(rows, accruedStats(root, slug, which.step))
     const readout = recapLines(rows, { diff: diffRowValue(countDiff(work), false), files: diffFileItems(work), spent: null, constraints: parseConstraintCount(intent) })
     parts = [stepPhrase(which.step, steps), verdictLine(verdictValue(ladder, worst)), summaryBlock(parseSummary(detail)), readoutPart(readout)]
-    measuredFrom = [...measuredFrom, diffPatch(root, work)]
+    measuredFrom = [...measuredFrom, diffPatch(root, work), ...work.map((entry) => `${entry.path} ${fileDigest(root, entry.path)}`)]
   } else if (which.kind === 'stop') {
+    // The stop's steps have landed, so the commit under the card is part of it.
+    measuredFrom = [...measuredFrom, headSha(root)]
     const range = parseBuildRanges(intent).ranges.find((r) => r.item === which.range)
     const review = range === undefined ? null : stopReview(root, slug, intent, range, detail)
     const parks = parkList(readOr(buildLogPath(root, slug)))

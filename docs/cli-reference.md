@@ -237,9 +237,9 @@ Verdict, the Summary lead, the Readout and the lean table the reply records; at 
 the plan's title, its steps in build order and the open questions. Your Call and the state
 table stay off it, since a surface that reads it draws the moves as its own controls, and so
 does the Readout's `spent` row, whose clock moves while the card waits. `hash` names the card:
-it is taken over the text and what the text is read from (the plan, the detail file, and at a
-pause the working tree's patch), so a card whose plan, review or diff changed after it showed
-reads as another card. A surface that acts on a card holds the hash it showed and refuses to
+it is taken over the text and what the text is read from (the plan, the detail file, at a
+pause the working tree's patch and the bytes of each changed file, at a stop the commit under
+it), so a card whose plan, review or diff changed after it showed reads as another card. A surface that acts on a card holds the hash it showed and refuses to
 act once the hash on the table differs, as `plumbbob acp` does. Reading it writes nothing: no
 `PAUSE` or `STOP` stamp, no `RELAY` record, and the detail file left as it lies.
 
