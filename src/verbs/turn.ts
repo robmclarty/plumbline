@@ -49,6 +49,8 @@ import {
   setRun,
   stepPath,
   turnPath,
+  noteInvoked,
+  type TypedSkill,
 } from '../lib/sidecar.ts'
 import { basePlan, planCard, settlePlan } from '../lib/planmark.ts'
 import { hasStep, normalizeStepList, readBuildArgs } from '../lib/steplist.ts'
@@ -340,7 +342,9 @@ export function applyTurn(cwd: string, raw: string): boolean {
   if (notice) {
     if (promptId === null || promptId !== readPrompt(root)) clearRelay(root)
   } else {
-    writeFileSync(turnPath(root), `${readTurn(root) + 1}\n`)
+    const turn = readTurn(root) + 1
+    writeFileSync(turnPath(root), `${turn}\n`)
+    noteInvoked(root, typedSkill(prompt), turn)
     const minted = mintSafely(root, prompt)
     setGrant(root, minted.grant)
     setRun(root, minted.run)
@@ -465,6 +469,15 @@ function heldMark(build: BuildRead | null, marked: number | null): number | null
   const step = build.inFlight
   const range = parseBuildRanges(build.intent).ranges.find((r) => r.item === marked)
   return range !== undefined && hasStep(range.steps, step) ? marked : null
+}
+
+/**
+ * The build or run a prompt types, with everything after the command, or null
+ * for any other prompt. The command leads the prompt, as a slash command does.
+ */
+export function typedSkill(prompt: string): { readonly skill: TypedSkill; readonly args: string } | null {
+  const m = /^\s*\/(?:plumbbob:)?(build|run)(?![\w:-])([\s\S]*)$/.exec(prompt)
+  return m === null ? null : { skill: m[1] as TypedSkill, args: (m[2] ?? '').trim() }
 }
 
 /**

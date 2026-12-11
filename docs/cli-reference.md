@@ -22,7 +22,7 @@ calls `process.exit`, which the bin entry alone owns (`rules/no-process-exit.yml
 | ------ | ---------- | -------- |
 | `setup` | `setup` | ready a repo for its first build: `.plumbbob/`, `settings.json`, the control-file excludes |
 | `start` | `start <title> [--slug <name>] [--local] [--allow-dirty]` | scaffold `builds/<slug>/`, record baseline, open the session |
-| `status` | `status [--build <slug>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]` | print the orientation dashboard (or `NO ACTIVE SESSION`) |
+| `status` | `status [--build <slug>] [--typed <build\|run>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]` | print the orientation dashboard (or `NO ACTIVE SESSION`) |
 | `build` | `build [<n>] [--build <slug>]` | write step `n`'s seam + `STEP` (goes in-flight) |
 | `handoff` | `handoff [<n>] [--full] [--plan] [--driver] [--stop] [--harvest] [--build <slug>]` | print the turn's whole CLI-rendered ending by tier, or the one line for a card already shown |
 | `check` | `check [--bail] [--changed] [--all] [--only a,b] [--skip a,b] [--include a,b]` | run the heavy gate; no state change |
@@ -128,7 +128,7 @@ the first step commit carries it ([**D126 (setup-before-start)**](decisions.md#d
 ### status
 
 ```text
-plumbbob status [--build <slug>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]
+plumbbob status [--build <slug>] [--typed <build|run>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]
 ```
 
 Prints the orientation dashboard (title, the derived phase, the step list with the next
@@ -272,12 +272,18 @@ the card ahead of any run or request:
 next run would refuse. A plan without the section, or with only the template's placeholder
 under it, renders no block at all.
 
-`--invoked "<args>"` takes the raw text of a skill invocation (the `/plumbbob:build`
-skill passes its `$ARGUMENTS` through). An explicit step number in that text repoints
+`--typed build` and `--typed run` are what the build and run skills inject. Each reads what
+the person typed after the command this turn from `.plumbbob/INVOKED`, which the turn hook
+writes from the prompt itself, and then behaves as `--invoked` or `--run` given that text.
+The text reaches the CLI from a file and never through a shell line, where a backtick, a
+quote or a dollar sign in it would stop the command before it ran. A record from an earlier
+turn, or none (a host with no turn hook), reads as no explicit ask.
+
+`--invoked "<args>"` takes the raw text of a skill invocation, given outright. An explicit
+step number in that text repoints
 the dashboard's marker, detail rows, and next move at the requested step, noting
 anything it skips or collides with; the injected state then never argues with a typed
-`/plumbbob:build 22`. Text with no step number (flags only, or a host that never
-substitutes the placeholder) changes nothing.
+`/plumbbob:build 22`. Text with no step number (flags only) changes nothing.
 
 `--run "<args>"` takes the raw text of a `/plumbbob:run` invocation the same way and
 prints the run it names above the dashboard: a three-line header naming the range, what is

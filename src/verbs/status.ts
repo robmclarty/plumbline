@@ -35,9 +35,11 @@ import {
   inSpike,
   intentPath,
   listBuilds,
+  readInvoked,
   readPause,
   resolveBuild,
   stepPath,
+  type TypedSkill,
 } from '../lib/sidecar.ts'
 import { readGrant, type Grant } from '../lib/latch.ts'
 import { planCard, planEditsAllowed } from '../lib/planmark.ts'
@@ -141,8 +143,14 @@ export function status(cwd: string, args: ReadonlyArray<string> = []): number {
  */
 export function statusOutput(cwd: string, args: ReadonlyArray<string> = []): string {
   const root = findRepoRoot(cwd)
-  const { raw: run, rest: afterRun } = takeRaw(args, '--run', '')
-  const { raw: invoked, rest } = takeRaw(afterRun, '--invoked', null)
+  const { raw: typed, rest: afterTyped } = takeRaw(args, '--typed', null)
+  const { raw: runArg, rest: afterRun } = takeRaw(afterTyped, '--run', '')
+  const { raw: invokedArg, rest } = takeRaw(afterRun, '--invoked', null)
+  // `--typed` reads the invocation from the turn hook's record, so the person's
+  // text never rides a shell line; a flag given outright still wins.
+  const record = (skill: TypedSkill): string | null => (typed === skill && root !== null ? readInvoked(root, skill) : null)
+  const run = runArg ?? (typed === 'run' ? (record('run') ?? '') : null)
+  const invoked = invokedArg ?? record('build')
   const json = rest.includes('--json')
   const questions = rest.includes('--questions')
   if (root === null || !hasSession(root)) {

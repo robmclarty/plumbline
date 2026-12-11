@@ -109,9 +109,14 @@ const VERBS: ReadonlyArray<Verb> = [
   {
     name: 'status',
     description: 'print the orientation dashboard, or NO ACTIVE SESSION',
-    synopsis: ['status [--build <slug>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]'],
+    synopsis: ['status [--build <slug>] [--typed <build|run>] [--invoked "<args>"] [--run "<args>"] [--questions] [--json]'],
     flags: [
       BUILD_FLAG,
+      {
+        name: '--typed',
+        value: '<build|run>',
+        gloss: "read this turn's typed /plumbbob:build or /plumbbob:run from the turn hook's record, in place of --invoked or --run; what the skills inject, so the typed text never passes through a shell",
+      },
       {
         name: '--invoked',
         value: '"<args>"',

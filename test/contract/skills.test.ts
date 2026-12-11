@@ -322,7 +322,10 @@ describe('build — the default engine: implement the planned step, then verify'
     // The injected dashboard must be computed WITH the invocation in hand: an
     // argument-blind status says `next → build step 15` while the human typed
     // `/plumbbob:build 22`, and a small model follows the louder line.
-    expect(body).toContain('!`plumbbob status --invoked "$ARGUMENTS" 2>/dev/null')
+    expect(body).toContain('!`plumbbob status --typed build 2>/dev/null')
+    // The typed text never rides the shell line: a backtick, a quote or a dollar
+    // sign in it would stop the command before it ran.
+    expect(body).not.toContain('$ARGUMENTS')
   })
 
   it('states that the invocation outranks the injected state', () => {
@@ -448,7 +451,8 @@ describe('run — a range of the plan, walked by the build skill — D95 (run-ve
   })
 
   it('opens with the run header pre-injection, passing the invocation through', () => {
-    expect(body).toContain('!`plumbbob status --run "$ARGUMENTS" 2>/dev/null')
+    expect(body).toContain('!`plumbbob status --typed run 2>/dev/null')
+    expect(body).not.toContain('$ARGUMENTS')
   })
 
   it('lets the typed number and the grant outrank a header that resolved another range', () => {

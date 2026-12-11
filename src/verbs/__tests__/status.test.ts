@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { status, statusOutput } from '../status.ts'
 import { handoff } from '../handoff.ts'
 import { start } from '../start.ts'
+import { applyTurn } from '../turn.ts'
 import { buildDir, checkpointsPath, detailPath, grantPath, intentPath, markSpike, pausePath, sidecarDir, stepPath, stopPath } from '../../lib/sidecar.ts'
 import { localSettingsPath, settingsPath } from '../../lib/settings.ts'
 import { formatVerbHelp } from '../../cli-core.ts'
@@ -313,6 +314,23 @@ describe('status — --run prints the run a /plumbbob:run invocation names — D
     expect(plain).toContain('next → run range 2 of 3 — `/plumbbob:run` (steps 2-3)')
     expect(captureIo(() => status(dir, ['--invoked', ''])).stdout).toBe(plain)
     expect(captureIo(() => status(dir, ['--invoked', '3'])).stdout).toContain('▸ 3  Third   ← requested')
+  })
+
+  it('reads a typed build or run from the turn hook record with --typed, backticks and all', async () => {
+    const dir = await runSession()
+    const plain = captureIo(() => status(dir)).stdout
+    // No record: no explicit ask for a build, and a bare run for a run.
+    expect(captureIo(() => status(dir, ['--typed', 'build'])).stdout).toBe(plain)
+    expect(captureIo(() => status(dir, ['--typed', 'run'])).stdout).toBe(captureIo(() => status(dir, ['--run', ''])).stdout)
+    // The hook records what was typed, with text no shell line could carry.
+    applyTurn(dir, JSON.stringify({ prompt: '/plumbbob:build 3 then run `ls` and say "$HOME"' }))
+    expect(captureIo(() => status(dir, ['--typed', 'build'])).stdout).toContain('▸ 3  Third   ← requested')
+    // A build's record is not a run's, and a record from an earlier turn is no ask.
+    expect(captureIo(() => status(dir, ['--typed', 'run'])).stdout).toBe(captureIo(() => status(dir, ['--run', ''])).stdout)
+    applyTurn(dir, JSON.stringify({ prompt: 'carry on' }))
+    expect(captureIo(() => status(dir, ['--typed', 'build'])).stdout).not.toContain('← requested')
+    applyTurn(dir, JSON.stringify({ prompt: '/plumbbob:run 3' }))
+    expect(captureIo(() => status(dir, ['--typed', 'run'])).stdout).toBe(captureIo(() => status(dir, ['--run', '3'])).stdout)
   })
 
   it('composes with --build, whichever order the flags arrive in', async () => {

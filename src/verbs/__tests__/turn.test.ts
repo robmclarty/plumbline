@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { applyTurn, grantFromPrompt, isNotice, mintFromPrompt, turn, turnContext, type BuildRead } from '../turn.ts'
+import { applyTurn, grantFromPrompt, isNotice, mintFromPrompt, turn, turnContext, typedSkill, type BuildRead } from '../turn.ts'
 import { start } from '../start.ts'
 import { handoff } from '../handoff.ts'
 import {
@@ -802,5 +802,21 @@ describe('wiring', () => {
     }
     const commands = (hooks.hooks.UserPromptSubmit ?? []).flatMap((group) => group.hooks.map((h) => h.command))
     expect(commands.some((c) => c.includes('plumbbob') && /\bturn\b/.test(c))).toBe(true)
+  })
+})
+
+describe('typedSkill: the build or run a prompt types', () => {
+  it('reads the command that leads the prompt, with everything after it', () => {
+    expect(typedSkill('/plumbbob:build')).toEqual({ skill: 'build', args: '' })
+    expect(typedSkill('/plumbbob:build 3 --auto')).toEqual({ skill: 'build', args: '3 --auto' })
+    expect(typedSkill('  /plumbbob:run 2, then `review` it')).toEqual({ skill: 'run', args: '2, then `review` it' })
+    expect(typedSkill('/build 4')).toEqual({ skill: 'build', args: '4' })
+  })
+
+  it('reads no skill from any other prompt', () => {
+    expect(typedSkill('looks good')).toBeNull()
+    expect(typedSkill('please /plumbbob:build 3')).toBeNull()
+    expect(typedSkill('/plumbbob:builder 3')).toBeNull()
+    expect(typedSkill('/plumbbob:verify')).toBeNull()
   })
 })

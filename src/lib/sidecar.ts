@@ -861,6 +861,53 @@ export function setRun(root: string, item: number | null): void {
   }
 }
 
+/** The skills whose typed invocation the turn hook records for `status --typed`. */
+export type TypedSkill = 'build' | 'run'
+
+/**
+ * INVOKED: what the person typed after `/plumbbob:build` or `/plumbbob:run`
+ * this turn, as the turn hook read it from the prompt.
+ */
+function invokedPath(root: string): string {
+  return join(root, DIRNAME, 'INVOKED')
+}
+
+/**
+ * Record a typed build or run with the TURN it was typed in, or clear the
+ * record for any other prompt. The skills read it through `status --typed`, so
+ * the person's text reaches the CLI from this file and never through a shell
+ * line, where a backtick, a quote or a dollar sign in it would break the
+ * command. Best-effort: a record that cannot be written costs only the
+ * dashboard's repointing.
+ */
+export function noteInvoked(root: string, typed: { readonly skill: TypedSkill; readonly args: string } | null, turn: number): void {
+  try {
+    if (typed === null) {
+      rmSync(invokedPath(root), { force: true })
+    } else {
+      writeFileSync(invokedPath(root), `${turn} ${typed.skill}\n${typed.args}\n`)
+    }
+  } catch {
+    // A read-only tree: status falls back to the plan's own suggestion.
+  }
+}
+
+/**
+ * The text typed after a skill's command this turn, or null when the record is
+ * absent, is another skill's, or was written in an earlier turn.
+ */
+export function readInvoked(root: string, skill: TypedSkill): string | null {
+  try {
+    const raw = readFileSync(invokedPath(root), 'utf8')
+    const cut = raw.indexOf('\n')
+    const [turn, named] = (cut === -1 ? raw : raw.slice(0, cut)).split(' ')
+    if (named !== skill || Number(turn) !== readTurn(root)) return null
+    return cut === -1 ? '' : raw.slice(cut + 1).trim()
+  } catch {
+    return null
+  }
+}
+
 /**
  * PROMPT: the id of the last prompt the turn hook saw, typed or not.
  */
@@ -1380,6 +1427,8 @@ const CONTROL_EXCLUDES: ReadonlyArray<string> = [
   // The id of the last prompt the turn hook saw, which tells a notice folded
   // into the running turn from one that starts its own.
   `${DIRNAME}/PROMPT`,
+  // What the person typed after a build or a run this turn, for `status --typed`.
+  `${DIRNAME}/INVOKED`,
   // The in-flight step's detail file: flat per-session control the model
   // overwrites before every pause. checkpoint records it in the build-log's
   // Log and then clears it, so its archive is the tracked ledger, never this
