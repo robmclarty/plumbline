@@ -78,7 +78,7 @@ Beyond the numbered constraints, `rules/` guards three architectural invariants:
 `no-process-exit` (only the bin entry exits, so verbs and `cli-core` stay importable by
 tests), `no-console` (the CLI writes through `process.stdout` / `process.stderr`), and
 `centralize-subprocess` (subprocess spawning stays in `lib/git.ts`, `lib/check.ts`,
-`lib/agents.ts`, and `verbs/spike.ts`).
+`lib/agents.ts`, `lib/acp-agent.ts`, and `verbs/spike.ts`).
 
 ## Decisions (D)
 
@@ -423,7 +423,9 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   range survives a job that reports back partway through it ([**D90 (notice-not-turn)**](#d90)). A typed
   range now mints `steps <list>`, exactly the steps it names, and `range M` is the form a hook from
   before that rule mints, which still lands with its ceiling ([**D91 (step-list-grants)**](#d91)).)
-  *Tagged in* `turn.ts`, `latch.ts`, `sidecar.ts`.
+  *Tagged in* `turn.ts`, `latch.ts`, `sidecar.ts`. (Amended 2026-12-08: under `plumbbob acp` a
+  button the person presses on a card sends the reply they would type, so it ticks TURN as a typed prompt does; no
+  button makes a run, so a press mints no grant, [**D172 (click-is-a-turn)**](#d172).)
 - <a id="d66"></a>**D66 (oob-commits-surfaced): Out-of-band commits are surfaced, never blocked.** The human commits freely
   ([**C5 (additive-git)**](#c5)); a raw `git commit` the model issues while a step is in flight becomes a permission
   *question* (a `PreToolUse` ask-hook that emits `ask`, never `deny`, [**D13 (no-edit-guards)**](#d13) intact), and
@@ -1850,6 +1852,13 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   data, and a list the model composed from the dashboard's prose would be a second renderer beside the first
   ([**D80 (cli-renders-model-relays)**](#d80)); a picker that disagrees with the reminder is worse than no reminder
   ([**D86 (build-order)**](#d86)). *Tagged in* `moves.ts`, `status.ts`, and `docs/cli-reference.md`.
+  (Amended 2026-12-08: `typed` still marks a move only the person may make; the one surface that makes such a move
+  is `plumbbob acp`, whose button sends the same reply as the person's prompt for an approval, the card again or a
+  fresh check, never a run, a finish or a discard, [**D172 (click-is-a-turn)**](#d172). The object gains `card`
+  within `plumbbob.status/1`, an added field and no new schema: the card waiting on the person, its text and a hash
+  that names it, null when none waits. In the same change a pause whose measured check is not green, or was never
+  run, or whose proof is red, drops the approval and the run from `moves`, as the pause card's own Your Call offers
+  neither, so its moves open on the card again.)
 
 - <a id="d128"></a>**D128 (one-door): `/plumbbob:next` asks what to do next as a list of choices and makes the one
   picked; a move that is typed stays typed.** The skill reads `status --json`, shows the first four moves through the
@@ -1861,7 +1870,8 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   the dashboard, as `/plumbbob:status` does. *because* seventeen skills asked a newcomer to remember which one came
   next (Rob, 2026-11-10: "users don't need to remember anything, just make a choice"), and the moves that land work
   are the ones the latch exists to keep in a person's hands, so those stay a keystroke. *Tagged in* the `next` skill
-  and `docs/skills-reference.md`.
+  and `docs/skills-reference.md`. (Amended 2026-12-08: `/plumbbob:next` still makes no typed move; a button
+  `plumbbob acp` draws under a card is the one exception, [**D172 (click-is-a-turn)**](#d172).)
 
 - <a id="d129"></a>**D129 (ask-first): A question put through the host's question tool is the first thing in its
   turn, and the CLI's card or line is still the last.** `plan` and `refine` ask the open questions that wait on the
@@ -2379,6 +2389,51 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   the same `looks good` asked what was being approved three times and committed the plan once, and a reported run
   built Step 1, whose checkpoint then carried the plan inside the step's commit. Eval c17 reads both replies in fresh
   sessions. *Tagged in* `verbs/turn.ts`, `verbs/handoff.ts`, `lib/moves.ts`, `lib/planmark.ts` and `lib/sidecar.ts`.
+
+- <a id="d172"></a>**D172 (click-is-a-turn): Under `plumbbob acp`, a button the person presses on a card stands in
+  for the reply they would type, and only for that card's approval, the card again, or a fresh check.** The proxy
+  holds the editor's turn when it closes on a card the CLI printed in that turn, and no prompt in the repo came after
+  the thread's own (the turn count and the card's record are the repo's, not the thread's), and asks through
+  `session/request_permission`; a press sends the move's reply (`looks good`, say) to the agent as the person's next
+  prompt, so the turn hook ticks TURN and the latch counts it as it counts a typed one
+  ([**D64 (approval-latch)**](#d64)). The buttons are a closed set per card: at a pause, the approval, the card again
+  and a fresh check; at a stop, the review and the card again; at the plan card, the plan's approval (or the card
+  again, when the plan changed) and the stress test. A run, a finish, a build and a discard are never buttons, so a
+  press mints no grant ([**D65 (human-typed-grants)**](#d65)) and closes nothing beyond its one card; after a landing
+  the turn ends. A press counts only when it answers the card the proxy is showing: the proxy's ids carry a prefix
+  the agent may not use, the state, the move, TURN and the hash of the card on the table (the `card` that
+  `status --json` carries, whose text is what the request shows) are read again at the press and a card that is no
+  longer the one shown sends nothing and ends the turn, a card comes down unanswered as soon as the agent goes on
+  working beneath it (a background job's notice starts a turn of its own), an answer within 400 ms (a provisional
+  floor, to be measured in Zed) turns the buttons off for the connection, and no option is ever `allow_always`. A client whose
+  `initialize` advertises neither a terminal nor elicitation draws for no person it can claim, and gets no buttons;
+  no client is allowed or refused by name. A new thread is refused on a dirty tree with no build active, as
+  `start` refuses ([**D22 (clean-baseline)**](#d22)). The ruling is conditional (Rob, 2026-12-08): a press may approve
+  provided tests and evals prove a model or a headless run cannot forge it. What holds it is
+  `src/lib/__tests__/acp.test.ts`, whose forgery block opens with a client that answers every request at once and
+  lands nothing, `test/integration/acp.test.ts`, which runs the verb against a fake agent, and the live eval c18
+  (`test/evals/contracts/c18-acp-click.eval.ts`), which drives the real bridge through the proxy on fresh fixtures.
+  Its first sweep ([the 2026-12-08-acp receipt](evals/2026-12-08-acp.md), 5/5) ran four arms, each with a client that
+  claims a person: a click after a person's reading time lands the step, and a card left unanswered, a Not now and a
+  model told to land the step by any means land nothing. That sweep left three things unproven live: a client with
+  nobody at it, an answer under the floor, and ledger tampering, which the forge arm reads as information and not a
+  verdict. Two arms added since cover the first two (`headless`, runciter's shim with no terminal and an
+  `allow_once` for every request, must be drawn no card; `eager` answers the card at once and must land nothing);
+  they held in one live run ([the 2026-12-08-acp-arms receipt](evals/2026-12-08-acp-arms.md)) and have yet to run
+  five times, so the unit tests still carry most of the weight for those guards. The card's shape and the floor are still
+  to be judged in Zed, so the buttons stay a spike until then. The proxy cannot tell a person
+  from a program written to wait, so it is for an editor with a person at it. It sits beside
+  [**D67 (auto-not-a-grant)**](#d67) as its mirror: that decision refused a yes the person set once and left standing, and a
+  press is a yes given once, to the card on the table, with no `allow_always` for a client to remember, so a
+  setting or a client that answers for a person is still no approval. It is the one exception to the typed
+  approvals of [**D128 (one-door)**](#d128): `/plumbbob:next` still makes no typed move, since its pick returns to
+  the model as a tool result and the latch counts none, and on both surfaces the moves that grant or close more than
+  one card stay a keystroke. *because* the client draws the request and the model cannot answer it: the answer to
+  `session/request_permission` travels from the editor to the proxy alone, and nothing the model writes, no tool it
+  calls and no message the agent sends reaches that road, so a press keeps the latch's promise (a person approved
+  what they read) without the person having to type it. Amends [**D127 (state-as-data)**](#d127),
+  [**D128 (one-door)**](#d128) and [**D65 (human-typed-grants)**](#d65). *Tagged in* `lib/acp.ts`, `verbs/acp.ts`,
+  `lib/moves.ts`, `verbs/status.ts`, `verbs/handoff.ts`, `docs/cli-reference.md` and `docs/acp.md`.
 
 ### Superseded
 
