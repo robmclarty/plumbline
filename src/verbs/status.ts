@@ -14,6 +14,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { gateReading } from '../lib/check.ts'
 import { PLAN_COMMIT_MARKER, commitsSince, findRepoRoot } from '../lib/git.ts'
 import {
   SLOTS,
@@ -52,10 +53,10 @@ import {
   type OpenQuestion,
   type OrientInput,
 } from '../lib/orient.ts'
-import { buildState, movesFor, tasksFor, type Move, type Task } from '../lib/moves.ts'
+import { buildState, movesFor, tasksFor, type BuildState, type Move, type Task } from '../lib/moves.ts'
 import { normalizeStepList } from '../lib/steplist.ts'
 import { blocks, notice } from '../lib/notice.ts'
-import { questionsPart, waitingCard, type WaitingCard } from './handoff.ts'
+import { questionsPart, tableCard, waitingCard, type TableCard, type WaitingCard } from './handoff.ts'
 
 /**
  * Read a file as utf8, or '' when it is missing or unreadable.
@@ -116,8 +117,9 @@ function grantText(grant: Grant | null): string | null {
  * ones that wait on the human in the table, and the ones deferred to the work
  * in a table of their own beneath it. With `--json` it prints the state as
  * data and nothing else: the moves a person can make from here, the steps of
- * the range in play, and the open questions, for a surface with controls of
- * its own (`--run` names the range the steps are read from).
+ * the range in play, the open questions, and the card waiting on the person
+ * with a hash that names it, for a surface with controls of its own (`--run`
+ * names the range the steps are read from).
  *
  * A `grain` setting other than the default adds one line beneath the
  * dashboard, ahead of the harness bindings, and beneath either sentinel, so
@@ -128,6 +130,16 @@ function grantText(grant: Grant | null): string | null {
  * sentinel included.
  */
 export function status(cwd: string, args: ReadonlyArray<string> = []): number {
+  process.stdout.write(statusOutput(cwd, args))
+  return 0
+}
+
+/**
+ * What `status` prints, as a string, so a caller that owns stdout for
+ * something else (`plumbbob acp`, whose stdout is the protocol) can read the
+ * state without a subprocess.
+ */
+export function statusOutput(cwd: string, args: ReadonlyArray<string> = []): string {
   const root = findRepoRoot(cwd)
   const { raw: run, rest: afterRun } = takeRaw(args, '--run', '')
   const { raw: invoked, rest } = takeRaw(afterRun, '--invoked', null)
@@ -138,8 +150,7 @@ export function status(cwd: string, args: ReadonlyArray<string> = []): number {
     // ride beneath it, read from the settings a repo keeps between sessions. `--questions`
     // asked for the questions alone, so its sentinel stays bare.
     const grain = json || questions || root === null ? [] : planSection(root)
-    process.stdout.write(json ? stateJson('no-session', [PLAN_MOVE], [], []) : `${['NO ACTIVE SESSION', ...grain].join('\n')}\n`)
-    return 0
+    return json ? stateJson('no-session', [PLAN_MOVE], [], []) : `${['NO ACTIVE SESSION', ...grain].join('\n')}\n`
   }
   // A session with builds but no resolvable cursor (finish cleared it, or the repo
   // holds several builds and none is active) has no single dashboard to show, so
@@ -148,13 +159,11 @@ export function status(cwd: string, args: ReadonlyArray<string> = []): number {
   if (slug === null) {
     const builds = listBuilds(root)
     if (builds.length > 0 && json) {
-      process.stdout.write(stateJson('no-build', [...builds.map(useMove), { ...PLAN_MOVE, primary: false }], [], []))
-      return 0
+      return stateJson('no-build', [...builds.map(useMove), { ...PLAN_MOVE, primary: false }], [], [])
     }
     if (builds.length > 0) {
       const listed = ['NO ACTIVE BUILD — pick one with `plumbbob use <slug>`:', ...builds.map((b) => `  ${b}`), ...(questions ? [] : planSection(root))]
-      process.stdout.write(`${listed.join('\n')}\n`)
-      return 0
+      return `${listed.join('\n')}\n`
     }
   }
   if (questions) {
@@ -162,8 +171,7 @@ export function status(cwd: string, args: ReadonlyArray<string> = []): number {
     // relays when the human asks what is still open (D118 (questions-table)),
     // with the deferred ones in their own table (D120 (deferred-questions)).
     const part = questionsPart(parseOpenQuestionRows(readOr(intentPath(root, slug))), relative(root, intentPath(root, slug)))
-    process.stdout.write(part === null ? notice({ fact: 'no open questions in this plan' }) : blocks([part]))
-    return 0
+    return part === null ? notice({ fact: 'no open questions in this plan' }) : blocks([part])
   }
   const inFlightRaw = readOr(stepPath(root, slug)).trim()
   // Out-of-band commits (ones that landed outside the checkpoints ledger) are
@@ -190,18 +198,29 @@ export function status(cwd: string, args: ReadonlyArray<string> = []): number {
   }
   if (json) {
     const paused = readPause(root, slug)
-    const cards = { orient: input, paused: paused?.kind === 'pause' ? paused.step : null, waiting: card, planCard: planCard(root, slug) }
+    // The gate as the pause card read it, so the approval is offered here
+    // exactly where the card offers it. Read from the files the last runs
+    // left, at status time: a check that went green after the card showed
+    // brings the approval back, and the checkpoint would then take it.
+    const gate = input.inFlight === null ? null : gateReading(root, intent, input.inFlight)
+    const cards = {
+      orient: input,
+      paused: paused?.kind === 'pause' ? paused.step : null,
+      waiting: card,
+      planCard: planCard(root, slug),
+      landable: gate === null || (gate.checkGreen && !gate.proofRed),
+    }
     const tasks = tasksFor(input, run === null ? null : resolveRunArgs(run, input))
-    process.stdout.write(stateJson(buildState(cards), movesFor(cards), tasks, parseOpenQuestionRows(intent)))
-    return 0
+    const state = buildState(cards)
+    const moves = movesFor(cards)
+    return stateJson(state, moves, tasks, parseOpenQuestionRows(intent), cardOnTable(root, slug, state, moves, input.inFlight, card))
   }
   const dashboard =
     run === null
       ? formatOrientation(orient(input))
       : withPlanEdits(withWaiting(formatRunDashboard(input, resolveRunArgs(run, input), grantText(readGrant(root))), card), root, slug)
   const lines = [dashboard, ...planSection(root), ...harnessSection(root, slug)]
-  process.stdout.write(`${lines.join('\n')}\n`)
-  return 0
+  return `${lines.join('\n')}\n`
 }
 
 /** The schema `status --json` prints, named in the object so a reader can tell a later shape apart. */
@@ -234,11 +253,42 @@ function useMove(slug: string, i: number): Move {
 
 /**
  * The state as one JSON object on one line: its schema, the state's name, the
- * moves, the steps of the range in play, and the open questions.
+ * moves, the steps of the range in play, the open questions, and the card on
+ * the table, null when none waits on the person.
  */
-function stateJson(state: string, moves: ReadonlyArray<Move>, tasks: ReadonlyArray<Task>, questions: ReadonlyArray<OpenQuestion>): string {
+function stateJson(
+  state: string,
+  moves: ReadonlyArray<Move>,
+  tasks: ReadonlyArray<Task>,
+  questions: ReadonlyArray<OpenQuestion>,
+  card: TableCard | null = null,
+): string {
   const rows = questions.map(({ id, question, why, lean, deferred }) => ({ id, question, why, lean, deferred }))
-  return `${JSON.stringify({ schema: STATE_SCHEMA, state, moves, tasks, questions: rows })}\n`
+  return `${JSON.stringify({ schema: STATE_SCHEMA, state, moves, tasks, questions: rows, card })}\n`
+}
+
+/**
+ * The card waiting on the person, as `tableCard` reads it: a step at its
+ * pause, a stop card waiting for its reply, or a plan card whose reply leads
+ * the moves (its approval, or the card again over a changed plan). Null
+ * anywhere else, so a surface offers a card's buttons only where its moves do.
+ */
+function cardOnTable(
+  root: string,
+  slug: string | null,
+  state: BuildState,
+  moves: ReadonlyArray<Move>,
+  inFlight: number | null,
+  waiting: WaitingCard | null,
+): TableCard | null {
+  if (state === 'paused' && inFlight !== null) {
+    return tableCard(root, slug, { kind: 'pause', step: inFlight })
+  }
+  if (state === 'stop-waiting' && waiting !== null) {
+    return tableCard(root, slug, { kind: 'stop', range: waiting.range, count: waiting.count })
+  }
+  const first = moves[0]?.id
+  return first === 'approve-plan' || first === 'show-plan' ? tableCard(root, slug, { kind: 'plan' }) : null
 }
 
 /**

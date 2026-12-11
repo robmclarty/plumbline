@@ -1,7 +1,7 @@
 id: centralize-subprocess
 language: typescript
 severity: error
-message: 'C2 (few-deliberate-deps)/C5 (additive-git): spawn subprocesses only in lib/git.ts, lib/check.ts, lib/agents.ts, or verbs/spike.ts — keep the exec/git surface small and auditable.'
+message: 'C2 (few-deliberate-deps)/C5 (additive-git): spawn subprocesses only in lib/git.ts, lib/check.ts, lib/agents.ts, lib/acp-agent.ts, or verbs/spike.ts, so the exec/git surface stays small and auditable.'
 files:
   - 'src/**/*.ts'
 ignores:
@@ -9,6 +9,7 @@ ignores:
   - 'src/lib/git.ts'
   - 'src/lib/check.ts'
   - 'src/lib/agents.ts'
+  - 'src/lib/acp-agent.ts'
   - 'src/verbs/spike.ts'
 rule:
   pattern: import $$$ from 'node:child_process'

@@ -44,6 +44,7 @@
 // an abandon, a spike closed at the boundary) finds nothing in flight and
 // points forward, with no Verdict either way, since nothing landed.
 
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import {
@@ -62,7 +63,7 @@ import { isArtifactPath, parseStepSeam } from '../lib/intent.ts'
 import { reachFor } from '../lib/reach.ts'
 import { readReach } from '../lib/reachfile.ts'
 import { researchStale } from '../lib/researchfile.ts'
-import { readProofRun } from '../lib/check.ts'
+import { gateReading, readCheckSummary } from '../lib/check.ts'
 import { type PlanEdit, planEdit, runEdits, type RunEdits, shownPlan, shownRunEdits, stampPlanCard } from '../lib/planmark.ts'
 import { rerootLinks } from '../lib/links.ts'
 import { planDecided } from '../lib/moves.ts'
@@ -130,6 +131,7 @@ import {
   parseSections,
   parseSteps,
   parseSummary,
+  parseTitle,
   questionTotals,
   rangeLanded,
   rangeSpan,
@@ -143,8 +145,6 @@ import {
   seamRowFromDiff,
   spentRowValue,
   stopFollowUp,
-  proofRow,
-  summaryCheckRow,
   type Run,
   type RunRange,
 } from '../lib/orient.ts'
@@ -807,6 +807,83 @@ export function waitingCard(root: string, slug: string | null, intent: string): 
   return { range: range.item, count: plan.ranges.length + plan.malformed.length }
 }
 
+/** Which card a waiting build has on the table: a step's pause, a range's stop, or the plan card. */
+export type TableCardKind = { readonly kind: 'pause'; readonly step: number } | { readonly kind: 'stop'; readonly range: number; readonly count: number } | { readonly kind: 'plan' }
+
+/**
+ * The card on the table as `status --json` carries it: its kind, the step or
+ * the range it is about, a hash that names it, and its text.
+ */
+export type TableCard = {
+  readonly kind: 'pause' | 'stop' | 'plan'
+  readonly step: number | null
+  readonly range: number | null
+  readonly hash: string
+  readonly text: string
+}
+
+/**
+ * What a card waiting on the person asks them to approve, read from the
+ * session and written nowhere: no PAUSE or STOP stamp, no RELAY record, and
+ * the detail file left as it lies. It is the card's substance, not the card:
+ * at a pause the step, its Verdict, the Summary lead and the Readout; at a
+ * stop the range, its Verdict, the Summary lead, the Readout and the lean
+ * table a reply records; at the plan card the plan's title, its steps in
+ * build order (a landed one ticked) and the open questions. Your Call and the
+ * state table stay off it, since a surface that shows this draws the moves as
+ * its own controls.
+ *
+ * The Readout carries no `spent` row, since its clock moves while the card
+ * waits. The hash is taken over the text and what the text is read from (the
+ * plan, the detail file, and at a pause the working tree's patch), so a card
+ * whose plan, review or diff changed after it showed reads as another card.
+ */
+export function tableCard(root: string, slug: string | null, which: TableCardKind): TableCard {
+  const intent = readOr(intentPath(root, slug))
+  const detail = normalizeDetailHeadings(readOr(detailPath(root)))
+  const steps = parseOrderedSteps(intent)
+  const readoutPart = (lines: ReadonlyArray<string>): string => (lines.length === 0 ? '' : [READOUT_LABEL, '', ...fence('text', lines)].join('\n'))
+  let parts: ReadonlyArray<string | null>
+  let measuredFrom: ReadonlyArray<string> = [intent, detail]
+  if (which.kind === 'pause') {
+    const { rows, work } = measured(root, slug, intent, detail, which.step, planEdit(root, slug))
+    const { ladder, worst } = foldVerdict(rows, accruedStats(root, slug, which.step))
+    const readout = recapLines(rows, { diff: diffRowValue(countDiff(work), false), files: diffFileItems(work), spent: null, constraints: parseConstraintCount(intent) })
+    parts = [stepPhrase(which.step, steps), verdictLine(verdictValue(ladder, worst)), summaryBlock(parseSummary(detail)), readoutPart(readout)]
+    measuredFrom = [...measuredFrom, diffPatch(root, work)]
+  } else if (which.kind === 'stop') {
+    const range = parseBuildRanges(intent).ranges.find((r) => r.item === which.range)
+    const review = range === undefined ? null : stopReview(root, slug, intent, range, detail)
+    const parks = parkList(readOr(buildLogPath(root, slug)))
+    parts = [
+      `**Range ${which.range}** of ${which.count} landed${range === undefined ? '' : ` - ${range.stop}`}`,
+      review === null ? null : verdictLine(review.verdict),
+      summaryBlock(parseSummary(detail)),
+      readoutPart(review?.readout ?? []),
+      harvestPart(parks, harvestProposals(detail), parkLine(root, slug)),
+    ]
+  } else {
+    const title = parseTitle(intent)
+    parts = [
+      `${title === null ? 'The plan' : `**${title}**`}: ${steps.length} step${steps.length === 1 ? '' : 's'}, in build order`,
+      steps.map((s) => `- ${s.done ? '✓ ' : ''}${stepPhrase(s.n, steps)}`).join('\n'),
+      questionsPart(parseOpenQuestionRows(intent), relative(root, intentPath(root, slug))),
+    ]
+  }
+  const text = blocks(parts).trimEnd()
+  const hash = createHash('sha256')
+    .update(JSON.stringify([which, text, ...measuredFrom]))
+    .digest('hex')
+    .slice(0, 16)
+  return {
+    kind: which.kind,
+    step: which.kind === 'pause' ? which.step : null,
+    range: which.kind === 'stop' ? which.range : null,
+    hash,
+    text,
+  }
+}
+
 /**
  * The Harvested part: a lead that sizes the list, then the lean table, one row
  * per open park in list order (D112 (lean-table)). The first column is the
@@ -1164,8 +1241,7 @@ function measured(
   step: number,
   edit: PlanEdit | null = null,
 ): Measured {
-  const summary = readCheckSummary(root)
-  const measuredCheck = summary === null ? null : summaryCheckRow(summary)
+  const { summary, check: measuredCheck, proof: measuredProof, checkGreen, proofRed } = gateReading(root, intent, step)
   const work = diffNumstat(root).filter((e) => !isArtifactPath(e.path))
   const rows: Partial<Record<RecapRowName, RecapRow>> = { ...(parseRecap(detail)?.rows ?? {}) }
   if (measuredCheck !== null) {
@@ -1180,29 +1256,13 @@ function measured(
   if (measuredSeam !== null) {
     rows.seam = measuredSeam
   }
-  const run = readProofRun(root)
-  const command = run === null ? null : (parseSteps(intent).find((s) => s.n === step)?.proof?.command ?? null)
-  const current = run !== null && run.step === step && run.command === command && !gateRanSince(summary, run.at)
-  const measuredProof = run !== null && current ? proofRow(run) : null
   if (measuredProof !== null) {
     rows.proof = measuredProof
   }
   if (edit !== null) {
     rows.plan = planRowFromEdit(edit)
   }
-  return { rows, work, summary, checkGreen: measuredCheck?.verdict === 'true', proofRed: measuredProof?.verdict === 'failing' }
-}
-
-/**
- * Whether the gate has run since a proof finished at `at`. The proof runs
- * behind a green gate, so a gate run after it means the work moved and the
- * proof has not been asked again; either stamp missing or unreadable reads as
- * no, and the proof stands.
- */
-function gateRanSince(summary: CheckSummary | null, at: string): boolean {
-  const gate = Date.parse(summary?.timestamp ?? '')
-  const proof = Date.parse(at)
-  return Number.isFinite(gate) && Number.isFinite(proof) && gate > proof
+  return { rows, work, summary, checkGreen, proofRed }
 }
 
 /**
@@ -1487,22 +1547,6 @@ function accruedStats(root: string, slug: string | null, step: number): AccruedS
     redProofs: stats.redProofs ?? 0,
     reverts: stats.reverts ?? 0,
     outOfBand: anchor === null ? 0 : commitsSince(root, anchor, PLAN_COMMIT_MARKER),
-  }
-}
-
-/**
- * The last `plumbbob check` run's `.check/summary.json`, or null when it is
- * absent or unreadable (nothing to measure with; the fold then falls back to
- * the readout's attested row, if the model wrote one).
- *
- * Read once: the check row is measured from it, and so is the gate's wall
- * clock in the `spent` row.
- */
-function readCheckSummary(root: string): CheckSummary | null {
-  try {
-    return JSON.parse(readFileSync(join(root, '.check', 'summary.json'), 'utf8')) as CheckSummary
-  } catch {
-    return null
   }
 }
 

@@ -212,7 +212,9 @@ working as it always has.
 finishes the build, or discards work is made by a typed prompt alone, since the approval
 latch and a run's grant count typed prompts and nothing else
 ([**D64 (approval-latch)**](decisions.md#d64)). **Fix.** Type what the choice names:
-`looks good`, `/plumbbob:run`, `/plumbbob:finish`.
+`looks good`, `/plumbbob:run`, `/plumbbob:finish`. In an editor running `plumbbob acp`,
+the buttons under a card can send its approval for you
+([**D172 (click-is-a-turn)**](decisions.md#d172)); a run or a finish is typed there too.
 
 ### `checkpoint` (or `verify`) refuses because the check is red
 

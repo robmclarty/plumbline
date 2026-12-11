@@ -26,9 +26,25 @@ import type { PlanCard } from './planmark.ts'
  * One move a person can make from the build's current state.
  *
  * `command` is what makes the move with no button to press: a skill to invoke,
- * or the reply to type. `typed` marks a move only a typed prompt can make,
- * since the approval latch and a run's grant count typed prompts alone; a
- * surface shows such a move with its command and never makes it itself.
+ * or the reply to type. `typed` marks a move the person's own prompt makes:
+ * one that lands a step, records a review, grants a run, closes the build or
+ * discards work, which the approval latch and a run's grant take from the
+ * person's prompt alone; a reply that calls a card back, which the turn hook
+ * reads from the prompt and no skill makes; and a terminal command, which no
+ * skill runs (`plumbbob use`, in `status`).
+ *
+ * No surface inside the model's reach makes a typed move: not a skill's
+ * choice (`/plumbbob:next`), not the host's question tool, not anything else
+ * the agent does, since nothing the agent does is the person's prompt. Such a
+ * surface shows the move with its command, and the person types it.
+ * `plumbbob acp` is the one surface outside that reach: it sits between the
+ * editor and the agent, nothing the agent sends can answer its card, and a
+ * press reaches the agent as the person's prompt. Even so it makes only the
+ * typed moves its closed list names for the card on the table (the card's
+ * approval and the card again, in `src/lib/acp.ts`), and shows the run and
+ * the finish as text to type, as every other surface does
+ * (D172 (click-is-a-turn)).
+ *
  * `primary` is true for the first move and no other: the one the dashboard's
  * pointer names.
  */
@@ -69,6 +85,10 @@ export type MovesInput = {
   // first, since the turn hook routes `looks good` to the plan only once the
   // card is stamped, and a card over a changed plan shows again first.
   readonly planCard: PlanCard | null
+  // Whether the step at its pause can land as the gate last measured it: the
+  // check green and the step's proof not red, the reading the pause card
+  // offers `looks good` on. Read at a pause and nowhere else.
+  readonly landable: boolean
 }
 
 /** A move before its place in the list is known. */
@@ -79,7 +99,7 @@ function pick(id: string, label: string, description: string, command: string): 
   return { id, label, description, command, typed: false }
 }
 
-/** A move only a typed prompt can make: the surface shows what to type. */
+/** A move the person's own prompt makes: a surface shows what to type (see `Move`). */
 function typed(id: string, label: string, description: string, command: string): Draft {
   return { id, label, description, command, typed: true }
 }
@@ -118,7 +138,9 @@ export function buildState(input: MovesInput): BuildState {
  * The first is the move the dashboard's pointer names, so a picker and the
  * reminder never disagree; the two exceptions are the cards that ask for a
  * reply first. At a step's pause the card on the table asks for `looks good`
- * and the pointer still says verify. At a plan card not yet decided the card
+ * and the pointer still says verify; with the check or the proof red the card
+ * withholds that approval, since the checkpoint would refuse it, and so does
+ * this list. At a plan card not yet decided the card
  * asks for the plan's approval and the pointer already names the first step,
  * and a surface that took the pointer's build would land the plan inside
  * that step's commit (D171 (plan-reply-on-disk)).
@@ -173,8 +195,12 @@ function stateMoves(input: MovesInput): Draft[] {
       return [pick('spike-done', 'Close the spike', 'Ends the spike and returns to the build where it stood.', '/plumbbob:spike done')]
     case 'paused':
       return [
-        typed('approve', `Land step ${step}`, `Type \`looks good\` once you have read step ${step}'s card: it checkpoints the step.`, 'looks good'),
-        ...restOfRange(orient, step),
+        ...(input.landable
+          ? [
+              typed('approve', `Land step ${step}`, `Type \`looks good\` once you have read step ${step}'s card: it checkpoints the step.`, 'looks good'),
+              ...restOfRange(orient, step),
+            ]
+          : []),
         typed('show-pause', 'Show the pause card', `Type \`show the pause\` to bring step ${step}'s card back, whole.`, 'show the pause'),
         pick('verify', `Check step ${step} again`, `Runs the check and the review on step ${step} again; nothing lands.`, '/plumbbob:verify'),
         ...unwind(step),
@@ -243,7 +269,7 @@ function stopMoves(intent: string, waiting: MovesInput['waiting']): Draft[] {
   ]
 }
 
-/** A range's run as a move. Typed: a run's grant is minted from the typed command alone. */
+/** A range's run as a move. Typed: a run's grant is minted from the typed command alone, and no button sends it. */
 function runDraft(run: RunRange, does: string): Draft {
   return typed(
     'run',

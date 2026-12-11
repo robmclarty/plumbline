@@ -24,6 +24,7 @@ index links. Every other page answers one question, grouped in reading order. Th
 - *What do I do when the plan meets what it never covered?* → [staying-plumb.md](staying-plumb.md)
 - *How do I run a crew of agents without trusting them blind?* → [managing-agents.md](managing-agents.md)
 - *Can I drive a build from a terminal, with no skill at all?* → [cli-only.md](cli-only.md)
+- *Can I drive a build from Zed, and answer a card with a button?* → [acp.md](acp.md)
 
 ## Reference
 

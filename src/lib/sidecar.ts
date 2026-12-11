@@ -1091,6 +1091,30 @@ export function clearBase(root: string, slug?: string | null): void {
 }
 
 /**
+ * The variable `plumbbob acp` sets on the agent it runs, saying the turn hook
+ * is live in that session. Only a host with the hook should hold a ledger: one
+ * that never ticks would refuse every checkpoint.
+ */
+export const TURN_HOOK_ENV = 'PLUMBBOB_TURN_HOOK'
+
+/**
+ * Start the turn ledger at 0 when the host says its turn hook is live and no
+ * ledger exists yet. Under `plumbbob acp` the prompt that opens a build runs
+ * before `.plumbbob/` exists, so the hook had nothing to count, and the plan
+ * card that turn prints would be written with no ledger behind it. Seeded at
+ * 0, the card is recorded in this turn, the proxy can draw its buttons, and
+ * the plan's commit waits for the person's next turn.
+ */
+export function seedTurn(root: string): void {
+  if (process.env[TURN_HOOK_ENV] !== '1' || readTurn(root) !== null) return
+  try {
+    writeFileSync(turnPath(root), '0\n')
+  } catch {
+    // A read-only tree: the ledger stays dormant, as on a host with no hook.
+  }
+}
+
+/**
  * The TURN count, or null when the ledger is absent or unreadable.
  *
  * Absence is the "dormant" signal stampTick keys off and the doctor latch probe

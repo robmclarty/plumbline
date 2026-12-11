@@ -60,7 +60,11 @@ run, finishing the build, and reverting or abandoning a step are each made by a 
 prompt alone, because the latch and a run's grant count typed prompts and nothing else
 ([D64 (approval-latch)](decisions.md#d64)). Those moves still appear as choices, and each
 says what to type: pick `Run range 2 of 3` and the reply is the line to type,
-`/plumbbob:run`.
+`/plumbbob:run`. The rule holds for every surface inside the model's reach, this skill
+and its choices included. The one surface outside it is an editor running
+`plumbbob acp`, whose buttons under a card send that card's approval, or the card again,
+as the person's prompt when they press it, and never a run, a finish or a discard
+([D172 (click-is-a-turn)](decisions.md#d172)).
 
 The choices need a host that draws them: Claude Code's terminal does, and so does Zed
 through the current Claude agent bridge. On a host that does not, `/plumbbob:next` prints

@@ -20,6 +20,7 @@
     "docs/voice/**"
   ],
   "words": [
+    "agentclientprotocol",
     "atis",
     "backticked",
     "baselined",
@@ -51,8 +52,10 @@
     "gitdir",
     "greppable",
     "inspectable",
+    "landable",
     "lifecycles",
     "linkless",
+    "LOCALAPPDATA",
     "lockfile",
     "lockfiles",
     "memoryless",

@@ -6,7 +6,7 @@ import { start } from '../start.ts'
 import { status } from '../status.ts'
 import { parseStepFields } from '../../lib/intent.ts'
 import { parseBuildRanges } from '../../lib/orient.ts'
-import { activeBuild, buildDir, excludeControl, grantPath, hasSession, sidecarDir, tickPath, turnPath } from '../../lib/sidecar.ts'
+import { activeBuild, buildDir, excludeControl, grantPath, hasSession, sidecarDir, tickPath, TURN_HOOK_ENV, turnPath } from '../../lib/sidecar.ts'
 import { cleanupTempRepos, makeTempDir, makeTempRepo } from '../../../test/helpers/temp-repo.ts'
 import { captureIo, captureIoAsync } from '../../../test/helpers/capture-io.ts'
 import { advisory, ending, transition } from '../../lib/notice.ts'
@@ -84,6 +84,37 @@ describe('start', () => {
     const dir = makeTempRepo()
     await captureIoAsync(() => start(dir, ['My Feature']))
     expect(existsSync(tickPath(dir))).toBe(false)
+  })
+
+  it('opens the ledger at 0 when plumbbob acp says the turn hook is live, so the first plan card is a counted turn', async () => {
+    const dir = makeTempRepo()
+    const saved = process.env[TURN_HOOK_ENV]
+    process.env[TURN_HOOK_ENV] = '1'
+    try {
+      await captureIoAsync(() => start(dir, ['Seeded Ledger']))
+    } finally {
+      if (saved === undefined) delete process.env[TURN_HOOK_ENV]
+      else process.env[TURN_HOOK_ENV] = saved
+    }
+    expect(readFileSync(turnPath(dir), 'utf8')).toBe('0\n')
+    // The plan's commit now waits for the person's next turn: TURN must pass this TICK.
+    expect(readFileSync(tickPath(dir), 'utf8')).toBe('0\n')
+  })
+
+  it('leaves a surviving ledger alone when the hook is said to be live', async () => {
+    const dir = makeTempRepo()
+    excludeControl(dir)
+    mkdirSync(sidecarDir(dir), { recursive: true })
+    writeFileSync(turnPath(dir), '3\n')
+    const saved = process.env[TURN_HOOK_ENV]
+    process.env[TURN_HOOK_ENV] = '1'
+    try {
+      await captureIoAsync(() => start(dir, ['Kept Ledger']))
+    } finally {
+      if (saved === undefined) delete process.env[TURN_HOOK_ENV]
+      else process.env[TURN_HOOK_ENV] = saved
+    }
+    expect(readFileSync(turnPath(dir), 'utf8')).toBe('3\n')
   })
 
   it('clears a stale GRANT left behind by an earlier session — D65 (human-typed-grants), one-turn lifetime', async () => {

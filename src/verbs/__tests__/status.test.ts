@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { status } from '../status.ts'
+import { status, statusOutput } from '../status.ts'
 import { handoff } from '../handoff.ts'
 import { start } from '../start.ts'
 import { buildDir, checkpointsPath, detailPath, grantPath, intentPath, markSpike, pausePath, sidecarDir, stepPath, stopPath } from '../../lib/sidecar.ts'
@@ -386,10 +386,35 @@ describe('status — --run prints the run a /plumbbob:run invocation names — D
     }
   })
 
+  it('carries the stop card on the table in --json: the range, its review, and a hash the leans move', async () => {
+    const dir = await atCard()
+    const read = (): { state: string; card: Record<string, unknown> | null } => JSON.parse(statusOutput(dir, ['--json'])) as { state: string; card: Record<string, unknown> | null }
+    const first = read()
+    expect(first.state).toBe('stop-waiting')
+    expect(first.card).toMatchObject({ kind: 'stop', step: null, range: 2, hash: expect.stringMatching(/^[0-9a-f]{16}$/) })
+    const text = String(first.card?.['text'])
+    expect(text).toContain('**Range 2** of 3 landed - review the parser')
+    expect(text).toContain('**Verdict**: ')
+    expect(text).toContain('**Summary**: It parses.')
+    expect(read().card?.['hash']).toBe(first.card?.['hash'])
+    // A review rewritten after the card showed is another card.
+    appendFileSync(detailPath(dir), '\n## Harvest\n\n- P1 → tangent: later\n')
+    expect(read().card?.['hash']).not.toBe(first.card?.['hash'])
+  })
+
   it('lists the flag in the verb table', () => {
     expect(formatVerbHelp('status')).toContain('--run "<args>"')
   })
 })
+
+/** A file's text, or '' when it is not there. */
+function readOr(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
 
 describe('status --json prints the state as data', () => {
   const INTENT = [
@@ -423,6 +448,7 @@ describe('status --json prints the state as data', () => {
     readonly moves: ReadonlyArray<{ readonly id: string; readonly command: string; readonly typed: boolean; readonly primary: boolean }>
     readonly tasks: ReadonlyArray<{ readonly step: number; readonly subject: string; readonly status: string }>
     readonly questions: ReadonlyArray<Record<string, unknown>>
+    readonly card: { readonly kind: string; readonly step: number | null; readonly range: number | null; readonly hash: string; readonly text: string } | null
   }
 
   async function dataSession(): Promise<string> {
@@ -430,6 +456,12 @@ describe('status --json prints the state as data', () => {
     await captureIoAsync(() => start(dir, ['Data', '--slug', 'data']))
     writeFileSync(join(buildDir(dir, 'data'), 'intent.md'), INTENT)
     return dir
+  }
+
+  /** Leave the summary a gate run writes: one check, green or red. */
+  function writeGate(dir: string, ok: boolean): void {
+    mkdirSync(join(dir, '.check'), { recursive: true })
+    writeFileSync(join(dir, '.check', 'summary.json'), JSON.stringify({ schema_version: 1, ok, checks_run: 1, checks: [{ name: 'test', ok }] }))
   }
 
   function read(dir: string, args: ReadonlyArray<string> = []): State {
@@ -456,6 +488,7 @@ describe('status --json prints the state as data', () => {
       ],
       tasks: [],
       questions: [],
+      card: null,
     })
   })
 
@@ -497,9 +530,98 @@ describe('status --json prints the state as data', () => {
     expect(building.moves[0]).toMatchObject({ id: 'verify', typed: false })
     expect(building.tasks.map((t) => t.status)).toEqual(['in_flight', 'pending'])
     writeFileSync(pausePath(dir, 'data'), '2\n')
+    writeGate(dir, true)
     const paused = read(dir)
     expect(paused.state).toBe('paused')
     expect(paused.moves[0]).toMatchObject({ id: 'approve', command: 'looks good', typed: true })
+  })
+
+  it('statusOutput returns what status prints and writes nothing, since plumbbob acp reads it over the protocol', async () => {
+    const dir = await dataSession()
+    writeFileSync(stepPath(dir, 'data'), '2\n')
+    writeFileSync(pausePath(dir, 'data'), '2\n')
+    for (const where of [dir, makeTempDir()]) {
+      for (const args of [[], ['--json'], ['--questions']]) {
+        let out = ''
+        const quiet = captureIo(() => {
+          out = statusOutput(where, args)
+          return 0
+        })
+        expect(quiet.stdout).toBe('')
+        expect(quiet.stderr).toBe('')
+        expect(out).toBe(captureIo(() => status(where, args)).stdout)
+      }
+    }
+    // The shape `plumbbob acp` reads: a string state, and moves whose fields are strings, with a boolean `typed`.
+    const json = JSON.parse(statusOutput(dir, ['--json'])) as State
+    expect(typeof json.state).toBe('string')
+    for (const move of json.moves) {
+      expect(move).toEqual(expect.objectContaining({ id: expect.any(String), label: expect.any(String), description: expect.any(String), command: expect.any(String), typed: expect.any(Boolean) }))
+    }
+  })
+
+  it('carries the pause card on the table: the step, its Verdict, Summary and Readout, under a hash the work moves', async () => {
+    const dir = await dataSession()
+    expect(read(dir).card).toBeNull()
+    writeFileSync(stepPath(dir, 'data'), '2\n')
+    expect(read(dir).card).toBeNull()
+    writeFileSync(pausePath(dir, 'data'), '2\n')
+    writeGate(dir, true)
+    // No blank line under the heading: the card reads it as handoff does, and leaves the file as it lies.
+    const detail = '# Detail\n## Summary\n\nThe parser reads the header.\n'
+    writeFileSync(detailPath(dir), detail)
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'src', 'b.ts'), 'export const b = 1\n')
+    const relay = join(sidecarDir(dir), 'RELAY')
+    const before = { pause: readFileSync(pausePath(dir, 'data'), 'utf8'), relay: readOr(relay) }
+    const card = read(dir).card
+    expect(card).toMatchObject({ kind: 'pause', step: 2, range: null, hash: expect.stringMatching(/^[0-9a-f]{16}$/) })
+    expect(card?.text).toContain('**Step 2** - Second')
+    expect(card?.text).toContain('**Verdict**: ')
+    expect(card?.text).toContain('**Summary**: The parser reads the header.')
+    expect(card?.text).toContain('**Readout**:')
+    expect(card?.text).toContain('src/b.ts')
+    // No moves, no Your Call and no clock: a surface draws the moves, and the card must hold still while it waits.
+    expect(card?.text).not.toContain('looks good')
+    expect(card?.text).not.toMatch(/^spent/m)
+    // Read twice, the same card; and reading it wrote nothing.
+    expect(read(dir).card).toEqual(card)
+    expect(readFileSync(detailPath(dir), 'utf8')).toBe(detail)
+    expect(readFileSync(pausePath(dir, 'data'), 'utf8')).toBe(before.pause)
+    expect(readOr(relay)).toBe(before.relay)
+    // The work changed after the card showed, with the same counts: another card.
+    writeFileSync(join(dir, 'src', 'b.ts'), 'export const b = 2\n')
+    expect(read(dir).card?.hash).not.toBe(card?.hash)
+  })
+
+  it('carries the plan card on the table once it has shown, and a plan edit makes it another card', async () => {
+    const dir = await dataSession()
+    expect(read(dir).card).toBeNull()
+    captureIo(() => handoff(dir, ['--plan']))
+    const card = read(dir).card
+    expect(card).toMatchObject({ kind: 'plan', step: null, range: null })
+    expect(card?.text).toContain('**Data**: 3 steps, in build order')
+    expect(card?.text).toContain('- ✓ **Step 1** - First\n- **Step 2** - Second')
+    expect(card?.text).toContain('**Q1**')
+    appendFileSync(intentPath(dir), '\n<!-- sharpened -->\n')
+    const changed = read(dir)
+    expect(changed.moves[0]?.id).toBe('show-plan')
+    expect(changed.card?.kind).toBe('plan')
+    expect(changed.card?.hash).not.toBe(card?.hash)
+  })
+
+  it('withholds the approval at a pause while the measured check is red, as the card does', async () => {
+    const dir = await dataSession()
+    writeFileSync(stepPath(dir, 'data'), '2\n')
+    writeFileSync(pausePath(dir, 'data'), '2\n')
+    writeGate(dir, false)
+    const red = read(dir).moves.map((m) => m.id)
+    expect(red).not.toContain('approve')
+    expect(red).not.toContain('run')
+    expect(red[0]).toBe('show-pause')
+    // No gate run at all reads the same: an attested green is not a measured one.
+    rmSync(join(dir, '.check'), { recursive: true, force: true })
+    expect(read(dir).moves.map((m) => m.id)).not.toContain('approve')
   })
 
   it('takes the steps from the range --run names', async () => {

@@ -60,8 +60,13 @@ copy from memory drifts. Three things differ from a typed invocation:
 The `questions` move names no skill. Go through the open questions as section 3 says.
 
 **`typed` is true: say what to type, and make nothing.** The latch and a run's grant
-count typed prompts alone, so a choice cannot land a step, record a review, start a run,
-close the build, or discard work. Run exactly one command and end the turn on its output:
+count the person's own prompts alone, so a choice cannot land a step, record a review,
+start a run, close the build, or discard work. This holds for every surface inside your
+reach, this skill and its question included: nothing you do is the person's prompt. The
+buttons an editor draws under a card through `plumbbob acp` sit outside it, and are not
+yours to stand in for
+(D172 (click-is-a-turn)).
+Run exactly one command and end the turn on its output:
 
 - `state` is `paused`: run `plumbbob handoff`. It prints the one line that points back at
   the step's card.

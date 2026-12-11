@@ -44,6 +44,7 @@ calls `process.exit`, which the bin entry alone owns (`rules/no-process-exit.yml
 | `recover` | `recover [--fix]` | reconcile the control plane: stale markers, a cursor pointing nowhere, spike leftovers |
 | `turn` | `turn` | `UserPromptSubmit` hook machinery; not a user verb |
 | `relay` | `relay` | `Stop` hook machinery; not a user verb |
+| `acp` | `acp [--agent <command>]` | serve plumbbob to an editor over ACP, with the build's cards as buttons; run by the editor |
 | `help` | `help [<verb>]` \| `--help` \| `-h` | print the verb table, or one verb's flags |
 | `version` | `version` \| `--version` \| `-v` | print the CLI version |
 
@@ -196,18 +197,51 @@ its tasks on the host's task list.
     { "step": 2, "subject": "Step 2 (1 of 2): feat(login): add the limiter", "status": "pending" },
     { "step": 3, "subject": "Step 3 (2 of 2): feat(login): wire it into POST /login", "status": "pending" } ],
   "questions": [
-    { "id": "Q1", "question": "Cache the parse?", "why": "It changes the seam.", "lean": "No, parse each time.", "deferred": null } ] }
+    { "id": "Q1", "question": "Cache the parse?", "why": "It changes the seam.", "lean": "No, parse each time.", "deferred": null } ],
+  "card": null }
 ```
 
 `state` is one of `boundary`, `in-flight`, `paused`, `stop-waiting`, `spike`, `done`,
 `no-build`, and `no-session`. `moves` lists every move open from that state, the likeliest
 first, and the first is the one the dashboard's `next →` names; at a pause it is the
-approval the card asks for. A move whose `typed` is true can be made by a typed prompt
-alone (it lands a step, records a review, starts a run, closes the build, or discards
-work), and its `command` is what to type. `tasks` holds the steps of the range in play in
+approval the card asks for, when the card offers one. A pause whose measured check is not
+green (or was never run) or whose proof is red offers no approval and no run, as the pause
+card's own Your Call offers none, so its moves open on the card again and a fresh check. A move whose `typed` is true is made by the person's own
+prompt or keystroke (it lands a step, records a review, starts a run, closes the build,
+discards work, or calls a card back; or it is a terminal command, such as
+`plumbbob use`), and its `command` is what to type. No surface inside the model's
+reach makes one, `/plumbbob:next` and the host's question tool included: each shows the
+command. The one surface outside that reach is `plumbbob acp`, whose buttons send the
+same text as the person's prompt when they press it, and only for a card's approval or
+the card again; the run and the finish stay text to type there too
+([**D172 (click-is-a-turn)**](decisions.md#d172)). `tasks` holds the steps of the range in play in
 build order, `pending`, `in_flight`, or `done`: the range `--run` names, else the one
 holding the step in flight or the next undone step, else the whole plan. `questions` holds
 every open question, a deferred one with what settles it in `deferred`.
+
+`card` is the card waiting on the person, or null when none waits: a step at its pause, a
+stop card waiting for its reply, or a plan card whose reply leads the moves (its approval,
+or the card again over a changed plan). It is a field added within `plumbbob.status/1`, so a
+reader that knows the earlier shape reads on unchanged, though since the same change the
+approval at a pause is in `moves` only when the gate let the step land:
+
+```json
+"card": { "kind": "pause", "step": 2, "range": null, "hash": "3f9c0a1e5b7d2c48",
+  "text": "**Step 2** - feat(login): add the limiter\n\n**Verdict**: ● clean\n\n**Summary**: …" }
+```
+
+`kind` is `pause`, `stop` or `plan`; `step` names the step at a pause and `range` the range
+at a stop, each null on the other cards. `text` is what the person approves, as markdown:
+at a pause the step, its Verdict, the Summary lead and the Readout; at a stop the range, its
+Verdict, the Summary lead, the Readout and the lean table the reply records; at the plan card
+the plan's title, its steps in build order and the open questions. Your Call and the state
+table stay off it, since a surface that reads it draws the moves as its own controls, and so
+does the Readout's `spent` row, whose clock moves while the card waits. `hash` names the card:
+it is taken over the text and what the text is read from (the plan, the detail file, and at a
+pause the working tree's patch), so a card whose plan, review or diff changed after it showed
+reads as another card. A surface that acts on a card holds the hash it showed and refuses to
+act once the hash on the table differs, as `plumbbob acp` does. Reading it writes nothing: no
+`PAUSE` or `STOP` stamp, no `RELAY` record, and the detail file left as it lies.
 
 When the plan carries `## Build ranges` ([**D92 (build-ranges)**](decisions.md#d92)), the
 ranges are listed beneath the steps, in the step list's own grammar, each row the command
@@ -1051,6 +1085,101 @@ one before 2.1.163 drops a `Stop` hook's `additionalContext`, so on either the c
 nothing. It runs only inside a live session, always exits 0, and never refuses an
 unrecognized flag; anything it cannot read means no output, since a hook that failed would wedge
 every turn's end in the session.
+
+### acp
+
+```text
+plumbbob acp [--agent <command>]
+```
+
+Serves plumbbob to an editor that speaks the Agent Client Protocol (Zed today). The editor
+runs it as its agent; a person never types it. It is a proxy: it runs Claude's ACP bridge as
+a child and passes every message between the two, so the skills, the hooks and the latch
+work as they do in any Claude session. It adds two things of its own, buttons under a card
+and a refusal.
+
+The buttons come when a turn closes on a card the CLI printed in that turn (a step's pause
+card, a stop card, the plan card) and the build still waits on the person. The proxy holds
+the turn open and asks the editor through `session/request_permission`, which the editor
+draws as buttons. They are a closed set: at a pause, `Land step N`, the card again and a
+fresh check (with no `Land step N` while the measured check is red or was never run, as the
+pause card offers no approval then either); at a stop, the review and the card again; at the
+plan card, the plan's approval (or the card again, when the plan changed after it showed)
+and the stress test.
+A run, a finish, a build or a discard is never a button, since each grants or closes more
+than the one card. The body of the request is the card a press answers, read from the
+`card` that `status --json` carries: the step with its Verdict, Summary and Readout, the
+stop's review and leans, or the plan's steps and open questions. ACP gives an option a
+name and no description a client draws, so each button says what a press does in its name
+(`Land step 2 (commits it)`), and the body does not list them again. The run at a pause
+or a stop, and the finish at the last stop, follow as what to type, a closed list like the
+buttons; a discard, a park and the open questions stay off the card. The request carries
+the card's hash in `_meta.plumbbob.card`. A last button, `Not now (I will type a reply)`,
+ends the turn for a reply in words, and so does typing over the
+card. A pressed button sends that move's reply (`looks good`, say) to the agent as the
+person's next prompt, so the `UserPromptSubmit` hook counts it as a human turn and the latch
+reads it as an approval ([**D172 (click-is-a-turn)**](decisions.md#d172)). After a
+landing the turn ends; only the card again or a fresh check brings another card. The
+buttons follow a prompt the editor sent and the agent ended normally: a card reached in a
+turn the agent started on its own (after a background job, say), or one cut off short,
+takes a typed reply. So does a card in a thread prompted before another thread or a
+terminal in the same repo was: the turn count and the card's record belong to the repo, so
+a held turn shows a card only when no prompt came after its own. A card comes down,
+sending nothing and ending the turn, as soon as the agent goes on working beneath it (new
+text, new thinking, a new tool call or a new plan), since what the agent does next can
+change what the press would land.
+
+A press counts only when it answers the card the proxy is showing. Every id the proxy mints
+carries a `plumbbob:` prefix that a message from the agent may not use, so nothing the agent
+sends can answer a card. At the press the proxy reads the build again, and unless the same
+card is still on the table (the same state, the same hash, the same turn count) and still
+offers the move pressed, it sends nothing: it closes the card as changed, and the turn ends
+for a reply to what the person can now see. An answer that arrives within 400 ms of the
+card is refused as faster than a person reads, and the buttons stay off for the rest of the
+connection. No option is ever an `allow_always`.
+
+**The press is trusted because a person makes it.** ACP's handshake carries nothing that
+proves a person is at the client, so the proxy takes the one claim it can read: a client
+whose `initialize` advertises `terminal`, or an `elicitation` form or link (a way to ask
+its user something), says it draws for a person, and Zed says so. A client that advertises
+neither, such as a harness that answers every permission request with `allow_once` on its
+own, gets no buttons at all: its turns pass through, and its cards take a typed reply. No
+client is allowed or refused by name. A client that makes the claim and answers at once
+meets the floor; one that makes it and waits defeats both, so `plumbbob acp` is for an
+editor with a person at it. Each card shown and each answer, with its delay in
+milliseconds, goes to stderr, which is the editor's log. The live eval, contract 18, passed
+its first sweep 5/5 over four arms: a click lands the step, and a card left unanswered, a
+Not now and a model told to land the step itself land nothing. Its `headless` arm (a client
+with nobody at it) and its `eager` arm (an answer under the floor) came after that sweep
+and have held in one live run, not yet five, so the unit tests still carry most of the
+weight for those two guards. The
+card's shape and the 400 ms floor are still to be judged in Zed, and until then the buttons
+are a spike.
+
+In a repo that holds a `.plumbbob/` folder, a new thread is refused when the tree is dirty
+and no build is active, so a build never begins over someone's edits
+([**D22 (clean-baseline)**](decisions.md#d22)). A repo that has never run plumbbob opens
+whatever its tree holds, and `start` makes the refusal there if a plan begins. The untracked `.plumbbob/settings.json`
+that `setup` writes does not count, a thread reopened from history is not checked, and a
+tree whose state will not read is refused too. This verb takes no `--allow-dirty`: commit or
+stash, then open the thread again.
+
+`--agent` names the agent to run, as one executable with no arguments: a path ending in
+`.js`, `.mjs` or `.cjs` runs under the node that runs plumbbob, and anything else is run
+by name, found on PATH. For an agent that needs arguments, point it at a wrapper script.
+With no `--agent` it runs the newest Claude bridge Zed's agent registry installed, else
+`claude-agent-acp` on PATH, and asks the bridge for ACP version 1, the version the proxy
+speaks. Stdout carries the protocol and nothing else; stderr carries the agent's log and the
+proxy's own lines. It exits with the agent's code, or 1 when the agent could not start or
+was killed by a signal.
+
+In Zed, register it as a custom agent server whose command is the `plumbbob` bin with `acp`
+as its argument (`"type": "custom"` under `agent_servers`). Zed starts agents outside any
+Claude Code session, so it needs a `plumbbob` it can spawn: the npm global install, or an
+absolute path to one. The bridge reads your Claude Code settings, so the skills and hooks
+reach the thread only where the plumbbob plugin is installed for Claude Code. The full
+setup, the entry for a source checkout, and how the proxy degrades are in
+[`acp.md`](acp.md).
 
 ## Install verbs
 

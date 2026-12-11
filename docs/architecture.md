@@ -32,8 +32,8 @@ between them is never hidden: the sidecar is the whole memory.
   (enforced by `rules/no-process-exit.yml`), so everything below it is importable by
   tests.
 - `cli-core.ts`: verb routing and the help table.
-- `verbs/`: one file per verb, each a `(cwd, args) → exit code` function; five of them
-  (`agent`, `check`, `checkpoint`, `doctor`, `start`) are async and return a promise of the code.
+- `verbs/`: one file per verb, each a `(cwd, args) → exit code` function; six of them
+  (`acp`, `agent`, `check`, `checkpoint`, `doctor`, `start`) are async and return a promise of the code.
 - `lib/`: the shared mechanics: `git.ts` (additive-only git, [C5 (additive-git)](decisions.md#c5)), `sidecar.ts` (paths,
   planes, excludes, the detail file), `intent.ts` (step/seam parsing), `orient.ts` (the dashboard, the build
   order and the build ranges, and the run a prompt names, [D95 (run-verb)](decisions.md#d95)),
@@ -43,7 +43,9 @@ between them is never hidden: the sidecar is the whole memory.
   latch, [D64 (approval-latch)](decisions.md#d64), and the stop's, [D103 (stop-latched)](decisions.md#d103)), `notice.ts` (the one formatter for every line the CLI says and the
   order an ending stacks in), `commitmsg.ts` and `commitbody.ts` (Conventional subjects, [D68 (conventional-subjects)](decisions.md#d68),
   and the `--body` reader), `buildlog.ts` and `buildlogsync.ts` (the ledger and its CLI-owned mirror), `agents.ts`
-  (the doorway), `plugins.ts` (install detection), `templates.ts` (the scaffold templates `start` and
+  (the doorway), `acp.ts` (the proxy between an ACP editor and the agent, pure over the effects passed to it,
+  [D172 (click-is-a-turn)](decisions.md#d172)) and `acp-agent.ts` (the one spawn of the agent it proxies),
+  `plugins.ts` (install detection), `templates.ts` (the scaffold templates `start` and
   `spike` stamp), `links.ts` (the one place a detail file's relative links are re-aimed when its text
   is copied into the build log, [D116 (links-re-rooted)](decisions.md#d116)).
 

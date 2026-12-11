@@ -27,6 +27,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runChecks, runDoctor } from 'checkride'
 import type { DoctorCheck, Summary } from 'checkride'
+import { parseSteps, proofRow, summaryCheckRow, type CheckSummary, type RecapRow } from './orient.ts'
 import { planDrift } from './planfile.ts'
 import { gateIsRunningFor, withGateMarker } from './reentry.ts'
 import { resolveString } from './settings.ts'
@@ -398,6 +399,63 @@ export function readProofRun(root: string): ProofRun | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The summary the last gate run left in `.check/summary.json`, or null when it
+ * is absent or unreadable: nothing was measured, and a reader falls back to
+ * whatever the model attested.
+ */
+export function readCheckSummary(root: string): CheckSummary | null {
+  try {
+    return JSON.parse(readFileSync(join(root, '.check', 'summary.json'), 'utf8')) as CheckSummary
+  } catch {
+    return null
+  }
+}
+
+/** What the last gate run and the last proof run measured for one step. */
+export type GateReading = {
+  readonly summary: CheckSummary | null
+  // The measured check row, or null when no gate run left a summary.
+  readonly check: RecapRow | null
+  // The measured proof row, or null when no run of this step's proof stands.
+  readonly proof: RecapRow | null
+  // Whether the measured check is green. An attested green does not count: a
+  // move offered on one would be a move the checkpoint then refuses.
+  readonly checkGreen: boolean
+  // Whether the last run of this step's proof, as the step states it now, came back red.
+  readonly proofRed: boolean
+}
+
+/**
+ * Read the gate as a step's pause card reads it, from the files the last runs
+ * left: the check from the gate's summary, and the proof from the last proof
+ * run when that run still measures this step. A run recorded for another
+ * step, for a command the proof no longer opens on, or before the gate last
+ * ran, measures nothing here. Runs nothing, so `status` can ask as often as
+ * the card does.
+ */
+export function gateReading(root: string, intent: string, step: number): GateReading {
+  const summary = readCheckSummary(root)
+  const check = summary === null ? null : summaryCheckRow(summary)
+  const run = readProofRun(root)
+  const command = run === null ? null : (parseSteps(intent).find((s) => s.n === step)?.proof?.command ?? null)
+  const current = run !== null && run.step === step && run.command === command && !gateRanSince(summary, run.at)
+  const proof = run !== null && current ? proofRow(run) : null
+  return { summary, check, proof, checkGreen: check?.verdict === 'true', proofRed: proof?.verdict === 'failing' }
+}
+
+/**
+ * Whether the gate has run since a proof finished at `at`. The proof runs
+ * behind a green gate, so a gate run after it means the work moved and the
+ * proof has not been asked again; either stamp missing or unreadable reads as
+ * no, and the proof stands.
+ */
+function gateRanSince(summary: CheckSummary | null, at: string): boolean {
+  const gate = Date.parse(summary?.timestamp ?? '')
+  const proof = Date.parse(at)
+  return Number.isFinite(gate) && Number.isFinite(proof) && gate > proof
 }
 
 /**

@@ -42,7 +42,7 @@ function at(intent: string, over: Partial<OrientInput> = {}): OrientInput {
 }
 
 function cards(input: OrientInput, over: Partial<Omit<MovesInput, 'orient'>> = {}): MovesInput {
-  return { orient: input, paused: null, waiting: null, planCard: null, ...over }
+  return { orient: input, paused: null, waiting: null, planCard: null, landable: true, ...over }
 }
 
 describe('movesFor: the first move is the one the dashboard names', () => {
@@ -91,6 +91,12 @@ describe('movesFor: what only a typed prompt can do is marked typed', () => {
       ['park', false],
     ])
     expect(moves[0]).toMatchObject({ label: 'Land step 2', command: 'looks good', primary: true })
+  })
+
+  it('withholds the approval and the run at a pause the gate has not passed, as the card does', () => {
+    const moves = movesFor(cards(at(STEPS([1], RANGES), { inFlight: 2 }), { paused: 2, landable: false }))
+    expect(moves.map((m) => m.id)).toEqual(['show-pause', 'verify', 'abandon', 'revert', 'park'])
+    expect(moves[0]?.primary).toBe(true)
   })
 
   it("keeps the run off a bare range's pause", () => {

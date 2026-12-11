@@ -89,7 +89,7 @@ automatically. Full key in [`docs/decisions.md`](docs/decisions.md); the load-be
 `rules/` also enforces four architectural invariants: `no-process-exit` (only the bin
 entry exits, so verbs stay testable), `no-console` (write through `process.stdout` /
 `process.stderr`), `centralize-subprocess` (spawn only in `lib/git.ts`, `lib/check.ts`,
-`lib/agents.ts`, `verbs/spike.ts`), and `function-doc-comment` (every top-level function
+`lib/agents.ts`, `lib/acp-agent.ts`, `verbs/spike.ts`), and `function-doc-comment` (every top-level function
 in `src/` carries a `/** */` doc comment, at error severity, so a new function without
 one fails the gate); plus decision-level tripwires: the agent path can't
 import loop-advancing verbs ([C6 (no-advance-verb)](docs/decisions.md#c6)) or sync spawns ([D60 (async-spawn)](docs/decisions.md#d60)), excludes never touch

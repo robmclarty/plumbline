@@ -91,6 +91,13 @@ re-link. If a marketplace plumbbob is already installed, `plumbbob init` refuses
 than create the collision (`--force` overrides), and `plumbbob doctor` flags a
 double-install.
 
+## Zed
+
+Zed reaches the same plugin through Claude's ACP bridge, and `plumbbob acp` sits between
+the two to draw a card's moves as buttons. It needs one of the installs above, then an
+`agent_servers` entry in Zed's settings; [`acp.md`](acp.md) has the entry for an
+installed bin and for a source checkout.
+
 ## Namespacing
 
 Either way, Claude Code namespaces the skills under the `plumbbob` plugin, so the

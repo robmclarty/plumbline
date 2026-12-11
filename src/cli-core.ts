@@ -36,6 +36,7 @@ import { recover } from './verbs/recover.ts'
 import { agent } from './verbs/agent.ts'
 import { relay } from './verbs/relay.ts'
 import { turn } from './verbs/turn.ts'
+import { acp } from './verbs/acp.ts'
 
 type Flag = {
   readonly name: string
@@ -342,6 +343,20 @@ const VERBS: ReadonlyArray<Verb> = [
     tolerateUnknownFlags: true,
     notes: "Reads the hook payload from stdin and always exits 0: a broken hook must never wedge a turn's end.",
   },
+  {
+    name: 'acp',
+    description: "serve plumbbob to an editor over ACP (Zed), with the build's cards as buttons; run by the editor, not typed",
+    synopsis: ['acp [--agent <command>]'],
+    flags: [
+      {
+        name: '--agent',
+        value: '<command>',
+        gloss: "the ACP agent to run, one executable with no arguments (default: the bridge Zed installed, else claude-agent-acp on PATH)",
+      },
+    ],
+    notes:
+      "Speaks the Agent Client Protocol on stdin and stdout until the agent exits, which it does once the editor closes the connection. When a turn closes on a pause, a stop or a plan card, it asks the editor through a permission request that shows what a press approves, and a picked reply goes to the agent as the person's prompt, only while that same card is on the table. A client whose initialize advertises neither a terminal nor elicitation gets no buttons. It is for an editor with a person at it. In a repo that uses plumbbob, refuses a new thread on a dirty tree with no build active; there is no override here.",
+  },
 ]
 
 /**
@@ -511,6 +526,8 @@ async function dispatch(verb: string, cwd: string, rest: ReadonlyArray<string>):
       return turn(cwd, rest)
     case 'relay':
       return relay(cwd, rest)
+    case 'acp':
+      return acp(cwd, rest)
     default:
       process.stderr.write(`plumbbob: unknown verb '${verb}'. Run 'plumbbob help' for the verb table.\n`)
       return 1

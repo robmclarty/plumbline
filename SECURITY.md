@@ -50,7 +50,17 @@ bound yourself.
   `/plumbbob:build --auto`, a step range, or `/plumbbob:run` (which also marks the range
   in `.plumbbob/RUN`), records the prompt's id in `.plumbbob/PROMPT`, and may inject one
   line of context. A background job's notice arrives through the same event; it ticks
-  nothing and only clears a `RELAY` left from an earlier turn. It always exits 0.
+  nothing and only clears a `RELAY` left from an earlier turn. It always exits 0. Under
+  `plumbbob acp`, a button you press on a card reaches it as your prompt too, and so ticks
+  the counter as a typed reply would; no button sends `/plumbbob:run`, so none mints a
+  grant ([D172 (click-is-a-turn)](docs/decisions.md#d172)).
+- **The ACP proxy** (`plumbbob acp`, run by an editor such as Zed, never by a hook) spawns
+  one child: Claude's ACP bridge, or the executable `--agent` names, directly and with no
+  shell. It reads nothing from the network and writes only the protocol to stdout. It
+  trusts the editor's answer to a permission request as a person's, so it is for an
+  editor with a person at it. A client whose `initialize` advertises neither a terminal
+  nor elicitation gets no buttons at all; one that does is refused when it answers faster
+  than a person reads, or answers a card no longer on the table.
 - **The relay check** (`plumbbob relay`, on `Stop`) runs as the model ends a turn in a
   repo with an active session. It reads `.plumbbob/RELAY`, the ending the CLI printed
   last in that turn, and when the turn's text failed to carry it, holds the turn open

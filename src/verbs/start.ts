@@ -24,9 +24,10 @@ import {
   buildFolderIgnored,
   planCommitted,
   setGrant,
+  seedTurn,
   stampTick,
 } from '../lib/sidecar.ts'
-import { scaffoldSettings } from '../lib/settings.ts'
+import { SETTINGS_SCAFFOLD, scaffoldSettings } from '../lib/settings.ts'
 import { markPlan } from '../lib/planmark.ts'
 import { advisory, ending, notice, printEnding, transition } from '../lib/notice.ts'
 
@@ -39,9 +40,6 @@ import { advisory, ending, notice, printEnding, transition } from '../lib/notice
  * that in prose where the templates need it.
  */
 const CHECK_ECHO = 'checkride (set a "check" key in .plumbbob/settings.json to override)'
-
-/** The settings scaffold, repo-relative, as `git status` names it untracked. */
-const SETTINGS_SCAFFOLD = '.plumbbob/settings.json'
 
 /**
  * Open a session: validate the repo, scaffold the build folder, record the
@@ -188,11 +186,13 @@ export async function start(cwd: string, args: ReadonlyArray<string>): Promise<n
   // human turn after this moment. Skipped when TURN is absent: a hookless host
   // grows no ledger and the latch stays dormant, which also covers a first
   // session where the hook has never ticked; that one plan commit stays
-  // guidance-governed. Any GRANT file lying around predates this session (a
+  // guidance-governed, unless the host says its hook is live (seedTurn). Any
+  // GRANT file lying around predates this session (a
   // legitimate one is minted by a `/build` prompt, which never runs `start`);
   // clear it so a stale grant can't self-approve this session's plan; a
   // grant's lifetime is one turn.
   setGrant(root, null)
+  seedTurn(root)
   stampTick(root, local ? null : slug)
   // The plan mark starts at the scaffold: every later read of intent.md is
   // measured against the plan as the CLI last knew it sanctioned.

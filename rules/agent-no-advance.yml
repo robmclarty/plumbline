@@ -1,10 +1,13 @@
 id: agent-no-advance
 language: typescript
 severity: error
-message: "C6 (no-advance-verb)/D40 (agent-run-verb): the agent path has no verb to advance the loop — no commit, stage, reset, or checkpoint machinery may reach agent.ts/agents.ts. Agent side effects land through the park verb and the handoff ledger only."
+message: "C6 (no-advance-verb)/D40 (agent-run-verb): the agent path has no verb to advance the loop. No commit, stage, reset, or checkpoint machinery may reach agent.ts/agents.ts, or the ACP proxy (acp.ts, acp-agent.ts), whose click lands work only as the person's own prompt. Agent side effects land through the park verb and the handoff ledger only."
 files:
   - 'src/verbs/agent.ts'
   - 'src/lib/agents.ts'
+  - 'src/lib/acp.ts'
+  - 'src/lib/acp-agent.ts'
+  - 'src/verbs/acp.ts'
 rule:
   any:
     - kind: import_specifier

@@ -35,6 +35,13 @@ import { dirname, join } from 'node:path'
 const DIRNAME = '.plumbbob' // the sidecar folder name at the repo root
 
 /**
+ * The settings scaffold, repo-relative, as `git status` names it untracked:
+ * the one file `setup` may leave behind that does not make a tree dirty, for
+ * `start` and for `plumbbob acp` alike.
+ */
+export const SETTINGS_SCAFFOLD = `${DIRNAME}/settings.json`
+
+/**
  * The tracked project-defaults file: `.plumbbob/settings.json`.
  */
 export function settingsPath(root: string): string {
