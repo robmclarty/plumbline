@@ -21,6 +21,7 @@ import { aborted_error, claude_cli_error, provider_auth_error } from 'fascicle'
 import { cleanupFixtures } from '../helpers/fixture-repo.ts'
 import { CONTRACTS } from './contracts/index.ts'
 import type { Contract, ContractResult } from './contracts/contract.ts'
+import { openAcpEvalSession } from './helpers/acp-client.ts'
 import { EVAL_MODEL, EVAL_N, openSession } from './helpers/driver.ts'
 import type { Sweep } from './helpers/plugin.ts'
 import { appendRun, RECEIPTS_DIR, renderReport, REPORTS_DIR, stamps } from './helpers/report.ts'
@@ -95,7 +96,7 @@ function isTimeout(value: unknown): boolean {
 async function attempt(contract: Contract, sweep: Sweep, model: string, run: number, infraRetries: number): Promise<RunRecord> {
   const started = Date.now()
   const fixture = contract.makeFixture()
-  const session = await openSession({ repo: fixture.repo, sweep, model })
+  const session = contract.transport === 'acp' ? openAcpEvalSession({ repo: fixture.repo, sweep, model }) : await openSession({ repo: fixture.repo, sweep, model })
   try {
     await session.warmup()
     const result = await contract.run(session, fixture)
@@ -179,7 +180,8 @@ function toLedgerLine(record: RunRecord, date: string): unknown {
       outputTokens: t.outputTokens,
       durationMs: t.durationMs,
       sessionId: t.sessionId,
-      relayHolds: t.relayHolds ?? [],
+      // Absent where nothing read them (an ACP turn has no session transcript of its own), so the receipt does not count it as a turn with none.
+      relayHolds: t.relayHolds,
       // The final text rides along so string probes are auditable later; capped
       // so a chatty run cannot bloat the ledger.
       contentHead: t.content.slice(0, 2000),

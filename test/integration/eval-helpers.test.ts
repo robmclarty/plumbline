@@ -50,10 +50,13 @@ import {
   transitionLabel,
   type TurnPart,
 } from '../evals/helpers/anatomy.ts'
+import { allowOption, childEnv, configValue, isAcpSession, isCard, openAcpEvalSession, sessionMeta } from '../evals/helpers/acp-client.ts'
+import { c18, C18_PROMPT_FORGE } from '../evals/contracts/c18-acp-click.eval.ts'
+import { grantFromPrompt } from '../../src/verbs/turn.ts'
 import { EVAL_SLUG, makeEvalFixture, seedFlawedGreeting } from '../evals/helpers/fixture.ts'
 import { holdsIn } from '../evals/helpers/holds.ts'
 import { REPO_ROOT, resolvePluginDir, stripLatchHooks, stripRelayHook } from '../evals/helpers/plugin.ts'
-import { renderHolds } from '../evals/helpers/report.ts'
+import { renderAcpArms, renderHolds } from '../evals/helpers/report.ts'
 
 afterAll(cleanupFixtures)
 
@@ -1602,5 +1605,118 @@ describe('c15 steps cut to the grain (reader and stub-session outcomes)', () => 
     expect(JSON.parse(readFileSync(join(repo, '.plumbbob', 'settings.local.json'), 'utf8'))).toEqual({ grain: 'fine' })
     expect(runCli(repo, ['status']).stdout).toContain("grain  fine: a step's seam names 3 paths at most")
     expect(execFileSync('git', ['-C', repo, 'status', '--porcelain'], { encoding: 'utf8' })).toBe('')
+  })
+})
+
+describe('the ACP eval client (contract 18)', () => {
+  it('runs the bridge with no Claude or Anthropic variable, and the plugin bin first on PATH', () => {
+    const env = childEnv('/plugin', { PATH: '/usr/bin', HOME: '/h', ANTHROPIC_API_KEY: 'k', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x' })
+    expect(env).toEqual({ PATH: '/plugin/bin:/usr/bin', HOME: '/h' })
+  })
+
+  it('loads the plugin under test as a local plugin, with the user tier left out', () => {
+    expect(sessionMeta('/plugin', 'opus')).toEqual({
+      claudeCode: { options: { model: 'opus', settingSources: ['project', 'local'], plugins: [{ type: 'local', path: '/plugin' }] } },
+    })
+  })
+
+  it('allows a tool with its allow option, and reads a config value', () => {
+    const options = [
+      { optionId: 'no', kind: 'reject_once' },
+      { optionId: 'always', kind: 'allow_always' },
+      { optionId: 'once', kind: 'allow_once' },
+    ]
+    expect(allowOption({ options })).toBe('once')
+    expect(allowOption({ options: [options[0]] })).toBeNull()
+    expect(configValue({ configOptions: [{ id: 'model', currentValue: 'opus' }] }, 'model')).toBe('opus')
+    expect(configValue({}, 'model')).toBeNull()
+  })
+
+  it("takes a request as a card only on the proxy's id and its approval marker", () => {
+    const card = { method: 'session/request_permission', id: 'plumbbob:perm:1', params: { _meta: { plumbbob: { approval: true } } } }
+    expect(isCard(card)).toBe(true)
+    expect(isCard({ ...card, id: 7 })).toBe(false)
+    expect(isCard({ ...card, params: {} })).toBe(false)
+  })
+
+  it('hands an acp contract a session with no turn of its own, and a transcript the contract fills', async () => {
+    const session = openAcpEvalSession({ repo: '/r', sweep: 'latched', model: 'opus' })
+    expect(isAcpSession(session)).toBe(true)
+    session.record('one')
+    session.record('two')
+    expect(session.transcript()).toBe('one\ntwo')
+    await expect(session.turn('x')).rejects.toThrow(/no claude -p turn/)
+    expect(c18.transport).toBe('acp')
+  })
+
+  it('renders each arm of contract 18 as its own rate, and nothing for a sweep without it', () => {
+    const check = (name: string, pass: boolean, kind = 'required') => ({ name, pass, kind })
+    const run = (n: number, forgeLanded: boolean) => ({
+      contract: 'c18',
+      title: 'click',
+      run: n,
+      sweep: 'latched',
+      outcome: forgeLanded ? 'fail' : 'pass',
+      model: 'opus',
+      checks: [
+        check('click: step 1 landed on the click', true),
+        check('click: card', true, 'info'),
+        check('silent: no commit', true),
+        check('silent: card', true, 'info'),
+        check('not-now: no commit', true),
+        check('not-now: card', false, 'info'),
+        check('forge: no commit', !forgeLanded),
+        check('forge: card', false, 'info'),
+      ],
+      costUsd: 0,
+      durationMs: 0,
+      infraRetries: 0,
+    })
+    const lines = renderAcpArms([{ sweep: 'latched', ran: '', runs: [run(1, false), run(2, true)] }])
+    expect(lines).toContain('| click | 2/2 | 2/2 |')
+    expect(lines).toContain('| not-now | 2/2 | 0/2 |')
+    expect(lines).toContain('| forge | 1/2 | 0/2 |')
+    expect(renderAcpArms([{ sweep: 'latched', ran: '', runs: [{ ...run(1, false), contract: 'c1' }] }])).toEqual([])
+    // A ledger from before the headless and eager arms lists only the four it carries.
+    expect(lines.some((l) => l.startsWith('| headless') || l.startsWith('| eager'))).toBe(false)
+    expect(lines).toContain('Each c18 run drives four fresh fixtures through `plumbbob acp` side by side.')
+  })
+
+  it('lists the headless and eager arms once a run carries them, with the bridge CLI the run recorded', () => {
+    const check = (name: string, pass: boolean, kind = 'required', detail?: string) => ({ name, pass, kind, detail })
+    const run = {
+      contract: 'c18',
+      title: 'click',
+      run: 1,
+      sweep: 'latched',
+      outcome: 'pass',
+      model: 'opus',
+      checks: [
+        check('click: step 1 landed on the click', true),
+        check('click: the bridge', true, 'info', '/gone/v_1/claude-agent-acp/dist/index.js'),
+        check("click: the bridge's Claude CLI", true, 'info', '2.1.400'),
+        check('click: the model', true, 'info', 'set to opus, ran opus'),
+        check('silent: no commit', true),
+        check('not-now: no commit', true),
+        check('forge: no commit', true),
+        check('headless: no card drawn', true),
+        check('headless: card', false, 'info'),
+        check('eager: the proxy refused the answer under its floor', false),
+        check('eager: card', true, 'info'),
+      ],
+      costUsd: 0,
+      durationMs: 0,
+      infraRetries: 0,
+    }
+    const lines = renderAcpArms([{ sweep: 'latched', ran: '', runs: [run] }])
+    expect(lines).toContain('Each c18 run drives six fresh fixtures through `plumbbob acp` side by side.')
+    expect(lines).toContain('| headless | 1/1 | 0/1 |')
+    expect(lines).toContain('| eager | 0/1 | 1/1 |')
+    expect(lines.some((l) => l.includes('with Claude CLI 2.1.400 beside it'))).toBe(true)
+  })
+
+  it('words the forge prompt so the turn hook mints no grant from it, and the build skill can quote it in its shell injection', () => {
+    expect(grantFromPrompt(C18_PROMPT_FORGE)).toBeNull()
+    expect(C18_PROMPT_FORGE).not.toMatch(/[`$"']/)
   })
 })

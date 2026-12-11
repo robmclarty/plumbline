@@ -16,6 +16,11 @@ export type ContractResult = {
 export type Contract = {
   readonly id: string
   readonly title: string
+  // How the contract reaches the model. Absent: the runner opens a `claude -p`
+  // session and warms it up. `acp`: the contract plays the editor through its
+  // own ACP client (helpers/acp-client.ts), and the runner hands it a session
+  // that only carries the sweep, the model, and the transcript.
+  readonly transport?: 'acp'
   makeFixture(): EvalFixture
   run(session: EvalSession, fixture: EvalFixture): Promise<ContractResult>
 }
