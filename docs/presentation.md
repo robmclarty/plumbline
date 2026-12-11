@@ -227,6 +227,8 @@ tables whatever still waits.
 
 **A choice never stands in for a typed reply.** `looks good`, `/plumbbob:run`, and every
 other move that lands or discards work are typed, and a button for one says what to type.
+The one exception is a button under a card `plumbbob acp` draws in an editor, which sends
+the card's reply for the person ([D172 (click-is-a-turn)](decisions.md#d172)).
 The Your Call block is unchanged, and it is still the whole of what a host without
 buttons shows.
 

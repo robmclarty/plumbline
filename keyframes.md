@@ -123,8 +123,13 @@ stays the log.
   done.
   - because: the typed summary names the failing slot and its raw output in-process.
 - **D64 (approval-latch)**: A checkpoint lands only after a human turn since the step began,
-  or a grant the person typed.
+  or a grant the person typed. A reply the person typed is such a turn, and so is a button
+  they pressed under a card `plumbbob acp` drew [D172 (click-is-a-turn)].
   - because: guidance on the work, a latch on the record; the refusal is the pause.
+- **D172 (click-is-a-turn)**: A button pressed under a card `plumbbob acp` drew is the
+  person's reply, sent for them, and it may approve the one card on show.
+  - because: the editor draws the request and only a person answers it; nothing the model
+    writes, calls or sends reaches the answer.
 - **D92 (build-ranges)**: The plan says where the build stops for a human call, as numbered
   build ranges.
   - because: the stops are chosen up front, while there is time to think.
