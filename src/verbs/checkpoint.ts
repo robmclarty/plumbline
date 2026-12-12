@@ -51,6 +51,7 @@ import {
   planEdit,
   planEditUnseen,
   planEditsAllowed,
+  planRead,
 } from '../lib/planmark.ts'
 import { markStepDone, parseDetailStep, parseOrderedSteps, parseSteps } from '../lib/orient.ts'
 import { parseBuildScope, parseStepProof, parseStepSeam, scopeDrift } from '../lib/intent.ts'
@@ -342,7 +343,10 @@ function checkpointPlan(root: string, args: ReadonlyArray<string>): number {
   }
   // The cold read that approved the plan is the Log's first entry, beneath a
   // dated plan line; the detail file is then spent, the same as at a step.
-  const pointer = logPlan(root, sha, planRecord(root, activeBuild(root), readDetail(root, null) ?? ''))
+  // A read the plan moved past after its card showed approved nothing, so the
+  // Log says that where the read would sit.
+  const written = readDetail(root, null) ?? ''
+  const pointer = logPlan(root, sha, planRecord(root, activeBuild(root), written, planRead(root, activeBuild(root), written) === 'stale'))
   clearDetail(root)
   // Landing the plan consumes `start`'s entry stamp: a later hand-built diff
   // (no `build <n>`) must find no stale TICK and stay guidance-governed. A

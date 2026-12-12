@@ -214,6 +214,9 @@ whatever their case, and `handoff` pads each with a blank line.
 
 The other three share the grammar. `# Detail · Plan · <title>` carries `## 1 …` holes
 and a `## Recommendation`, no recap; `checkpoint --plan` records it as the cold read.
+Edit `intent.md` after `handoff --plan` has shown the file and the card and the record
+both read `none current. The cold read predates the last plan change.` until you write the
+file again.
 `# Detail · Harvest` carries a `## Harvest` section, one proposal per open park, its
 handle the park's place in the list counting harvested lines too:
 

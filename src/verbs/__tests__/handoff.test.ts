@@ -2499,3 +2499,87 @@ describe("handoff — the stop's record and its readers", () => {
     expect(parseDetailRange('')).toBeNull()
   })
 })
+
+describe('handoff --plan — a recommendation dated to the plan it read', () => {
+  const READ = '# Detail · Plan · Handoff test\n\n## 1 Step 2 names no test\n\nIts seam holds no test file.\n\n## Recommendation\n\nSharpen step 2 first. Its proof names no test.\n'
+  const FRESH = `**Recommendation**: Sharpen step 2 first. Its proof names no test.\n\n${MORE_DETAILS}`
+  const STALE = `**Recommendation**: none current. The cold read predates the last plan change.\n\n${MORE_DETAILS}`
+
+  /** The plan card as it prints now, trailing whitespace dropped. */
+  function card(dir: string): string {
+    const { code, stdout } = captureIo(() => handoff(dir, ['--plan']))
+    expect(code).toBe(0)
+    return stdout.trimEnd()
+  }
+
+  it('prints a fresh read as written, on the first card and on a reprint', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    expect(card(dir).endsWith(FRESH)).toBe(true)
+    expect(readFileSync(pausePath(dir), 'utf8')).toMatch(/^plan ([0-9a-f]{16}) [0-9a-f]{16} \1\n$/)
+    expect(card(dir).endsWith(FRESH)).toBe(true)
+  })
+
+  it('withholds a read the plan has moved past, keeps the link, and says so on every reprint', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    card(dir)
+    writeFileSync(intentPath(dir), INTENT.replace('b works', 'the b test passes'))
+    const stale = card(dir)
+    expect(stale.endsWith(STALE)).toBe(true)
+    expect(stale).not.toContain('Sharpen step 2 first')
+    // The reprint stamps the plan it showed, and the read is no younger for it.
+    expect(card(dir).endsWith(STALE)).toBe(true)
+    expect(readFileSync(detailPath(dir), 'utf8')).toBe(READ)
+  })
+
+  it('reads a rewritten detail file as a new read of the plan as it stands', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    card(dir)
+    writeFileSync(intentPath(dir), INTENT.replace('b works', 'the b test passes'))
+    expect(card(dir).endsWith(STALE)).toBe(true)
+    writeFileSync(detailPath(dir), READ.replace('Sharpen step 2 first. Its proof names no test.', 'Approve it. Step 2 names its test now.'))
+    expect(card(dir).endsWith(`**Recommendation**: Approve it. Step 2 names its test now.\n\n${MORE_DETAILS}`)).toBe(true)
+  })
+
+  it('takes the read back as fresh when the plan returns to the text it read', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    card(dir)
+    writeFileSync(intentPath(dir), `${INTENT}\n<!-- a stray -->\n`)
+    expect(card(dir).endsWith(STALE)).toBe(true)
+    writeFileSync(intentPath(dir), INTENT)
+    expect(card(dir).endsWith(FRESH)).toBe(true)
+  })
+
+  it('treats a read with no stamp as fresh and stamps it on first sight, so a card from an older CLI is not called stale on a guess', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    // What a CLI before the stamp left: the hash of a plan, and nothing of the read.
+    writeFileSync(pausePath(dir), 'plan 0123456789abcdef\n')
+    expect(card(dir).endsWith(FRESH)).toBe(true)
+    writeFileSync(intentPath(dir), INTENT.replace('b works', 'the b test passes'))
+    expect(card(dir).endsWith(STALE)).toBe(true)
+  })
+
+  it('says nothing of a stale read when there is no read: an empty detail file ends the card on its table', async () => {
+    const dir = await started()
+    card(dir)
+    writeFileSync(intentPath(dir), INTENT.replace('b works', 'the b test passes'))
+    const out = card(dir)
+    expect(out).not.toContain('**Recommendation**')
+    expect(out).not.toContain(MORE_DETAILS)
+  })
+
+  it('judges nothing over a decided plan, whose card keeps the stamp it found', async () => {
+    const dir = await started()
+    writeFileSync(detailPath(dir), READ)
+    card(dir)
+    writeFileSync(checkpointsPath(dir), 'baseline abc1234\nplan def5678\n')
+    const stamp = readFileSync(pausePath(dir), 'utf8')
+    writeFileSync(intentPath(dir), INTENT.replace('b works', 'the b test passes'))
+    expect(card(dir).endsWith(FRESH)).toBe(true)
+    expect(readFileSync(pausePath(dir), 'utf8')).toBe(stamp)
+  })
+})

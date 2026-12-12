@@ -679,13 +679,16 @@ describe('turnContext — the nudge, D64 (approval-latch) amended: guidance, not
     // Before the card shows, the plan is still being drafted: no beat.
     expect(turnContext(dir, 'looks good')).toBeNull()
     captureIo(() => handoff(dir, ['--plan']))
-    expect(readFileSync(pausePath(dir), 'utf8')).toMatch(/^plan [0-9a-f]{16}\n$/)
+    expect(readFileSync(pausePath(dir), 'utf8')).toMatch(/^plan ([0-9a-f]{16}) [0-9a-f]{16} \1\n$/)
     const context = nudgeOf(dir, 'looks good')
     expect(context).toContain("has shown, and this message is the human's reply to it. The plan is not decided yet.")
     expect(context).toContain('run `plumbbob checkpoint --plan` and relay the block it prints whole, as the whole turn')
     expect(context).toContain('Enter no step and build nothing on an approval')
     expect(context).toContain('lands only on its own approval at its own pause')
     expect(context).not.toContain('plumbbob checkpoint 1')
+    // Direction changes the plan, so the read the card ends on is made again before the card shows.
+    expect(context).toContain('read the plan cold as it now stands and overwrite that file')
+    expect(context).toContain('then run `plumbbob handoff --plan` and relay its block whole.')
     // A request to see the card again gets the plan card's own command.
     expect(nudgeOf(dir, 'show me the card')).toContain('Run `plumbbob handoff --plan` and paste its output exactly as it printed')
     // Once the plan is decided, by its own commit or a step's, the beat goes.

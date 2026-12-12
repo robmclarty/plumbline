@@ -263,11 +263,12 @@ export function handoff(cwd: string, args: ReadonlyArray<string> = []): number {
     // turn hook, with the hash of the plan it showed, so an edit made after
     // it brings the card back before an approval can land. A refine's card
     // over a decided plan keeps the stamp it found.
-    if (inFlight === null && !planDecided(readOr(checkpointsPath(root, slug)))) {
-      stampPlanCard(root, slug)
-    }
+    // The same stamp dates the cold read: a detail file the plan has moved
+    // past is advice about a plan that no longer exists, so the card
+    // withholds it and says so.
+    const read = inFlight === null && !planDecided(readOr(checkpointsPath(root, slug))) ? stampPlanCard(root, slug, detail) : 'fresh'
     const command = reprintCommand('--plan', undefined, named)
-    return emit(root, { tier: 'decision', render: 'plan', command }, cardFoot(plan, detail, detailWhere))
+    return emit(root, { tier: 'decision', render: 'plan', command }, cardFoot(plan, detail, detailWhere, read === 'stale'))
   }
 
   const explicit = rest.find((a) => /^\d+$/.test(a))
@@ -1147,9 +1148,14 @@ export function stepRecord(root: string, slug: string | null, step: number, writ
 /**
  * The plan's record for the Log: the cold read's recommendation and the
  * findings behind it. Nothing is measured at the plan pause, so no Readout and
- * no Verdict ride here. Null when the detail file carries neither.
+ * no Verdict ride here. Null when the detail file carries neither. A `stale`
+ * read (the plan changed after it was shown) is not the read that approved the
+ * plan, so the record says that in its place.
  */
-export function planRecord(root: string, slug: string | null, written: string): string | null {
+export function planRecord(root: string, slug: string | null, written: string, stale = false): string | null {
+  if (stale && written.trim().length > 0) {
+    return `${RECOMMENDATION_LABEL}${STALE_READ}`
+  }
   const detail = recordText(root, slug, written)
   const recommendation = parseRecommendation(detail)
   const sections = parseSections(detail)
@@ -1525,6 +1531,10 @@ function fence(lang: string, lines: ReadonlyArray<string>): string[] {
 // turn body spends, prepended here so the model never types it.
 const RECOMMENDATION_LABEL = '**Recommendation**: '
 
+// What stands in for a cold read the plan has moved past, on the plan card
+// and in the plan's record.
+const STALE_READ = 'none current. The cold read predates the last plan change.'
+
 /**
  * Append the recommendation beneath a block, blank-line separated, when the
  * model wrote one. The label is the CLI's: it announces what the text is
@@ -1542,10 +1552,16 @@ function withRecommendation(parts: ReadonlyArray<string>, recommendation: string
  * The link is the one place the card points at the detail, out of the way of
  * the parts the human reads (D113 (short-card)). It renders only when the file
  * holds something, since a link to an empty file points at nothing.
+ *
+ * A `stale` detail is a cold read of a plan that has changed since: its
+ * recommendation is withheld for a line that says so, and the link stays, so
+ * the old findings are one click away and not passed off as current.
  */
-function cardFoot(parts: ReadonlyArray<string>, detail: string, where: string): string[] {
-  const foot = withRecommendation(parts, parseRecommendation(detail))
-  return detail.trim().length === 0 ? foot : [...foot, `[more details](${where})`]
+function cardFoot(parts: ReadonlyArray<string>, detail: string, where: string, stale = false): string[] {
+  if (detail.trim().length === 0) {
+    return [...parts]
+  }
+  return [...withRecommendation(parts, stale ? STALE_READ : parseRecommendation(detail)), `[more details](${where})`]
 }
 
 /**

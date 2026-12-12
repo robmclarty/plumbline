@@ -337,26 +337,40 @@ export function writePause(root: string, slug: string | null | undefined, stamp:
 }
 
 /**
- * Record that the plan card has shown while the plan waits for its approval,
- * with the hash of the plan it showed. Best-effort, like `writePause`: a
- * failed write leaves the turn hook with no plan beat, never this turn's
- * output or its exit code.
+ * What PAUSE keeps of a plan card: the hash of the plan it showed, the hash of
+ * the detail file it showed beside it, and the hash of the plan that detail
+ * was first shown under. The last two are null on a stamp an older CLI wrote,
+ * which kept the plan's hash alone.
  */
-export function writePlanCard(root: string, slug: string | null | undefined, hash: string): void {
+export type PlanCardStamp = {
+  readonly plan: string
+  readonly detail: string | null
+  readonly read: string | null
+}
+
+/**
+ * Record that the plan card has shown while the plan waits for its approval,
+ * with the hash of the plan it showed and what dates the cold read beside it.
+ * Best-effort, like `writePause`: a failed write leaves the turn hook with no
+ * plan beat, never this turn's output or its exit code.
+ */
+export function writePlanCard(root: string, slug: string | null | undefined, stamp: PlanCardStamp): void {
   try {
-    writeFileSync(pausePath(root, slug), `plan ${hash}\n`)
+    const read = stamp.detail === null || stamp.read === null ? '' : ` ${stamp.detail} ${stamp.read}`
+    writeFileSync(pausePath(root, slug), `plan ${stamp.plan}${read}\n`)
   } catch {
     // A read-only tree or a vanished build folder: the card still renders.
   }
 }
 
 /**
- * The hash of the plan the plan card showed, or null when PAUSE does not say
- * the plan card has shown: absent, unreadable, or naming a step's card.
+ * The plan card's stamp, or null when PAUSE does not say the plan card has
+ * shown: absent, unreadable, or naming a step's card.
  */
-export function readPlanCard(root: string, slug?: string | null): string | null {
+export function readPlanCard(root: string, slug?: string | null): PlanCardStamp | null {
   try {
-    return /^plan ([0-9a-f]+)$/.exec(readFileSync(pausePath(root, slug), 'utf8').trim())?.[1] ?? null
+    const found = /^plan ([0-9a-f]+)(?: ([0-9a-f]+) ([0-9a-f]+))?$/.exec(readFileSync(pausePath(root, slug), 'utf8').trim())
+    return found === null ? null : { plan: found[1] ?? '', detail: found[2] ?? null, read: found[3] ?? null }
   } catch {
     return null
   }

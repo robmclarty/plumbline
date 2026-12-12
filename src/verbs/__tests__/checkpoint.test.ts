@@ -355,6 +355,26 @@ describe('checkpoint', () => {
     expect(stdout).toContain(`details: ${logPointer(dir, 'plan committed')}`)
   })
 
+  it('records a read its card showed fresh, and says a read the plan moved past predates the change', async () => {
+    const fresh = await startedGreen()
+    writeFileSync(detailPath(fresh), PLAN_DETAIL)
+    captureIo(() => handoff(fresh, ['--plan']))
+    expect((await captureIoAsync(() => checkpoint(fresh, ['--plan']))).code).toBe(0)
+    expect(readFileSync(buildLogPath(fresh), 'utf8')).toContain('  **Recommendation**: Sharpen step 1 first.')
+
+    // The read is of the plan the card showed; the plan landed is another.
+    const stale = await startedGreen()
+    writeFileSync(detailPath(stale), PLAN_DETAIL)
+    captureIo(() => handoff(stale, ['--plan']))
+    writeFileSync(intentPath(stale), INTENT.replace('# Checkpoint test', '# Checkpoint test\n\n<!-- sharpened -->'))
+    expect((await captureIoAsync(() => checkpoint(stale, ['--plan']))).code).toBe(0)
+    const log = readFileSync(buildLogPath(stale), 'utf8')
+    expect(log).toContain('  **Recommendation**: none current. The cold read predates the last plan change.')
+    expect(log).not.toContain('Sharpen step 1 first')
+    expect(log).not.toContain('The done-when names no test')
+    expect(existsSync(detailPath(stale))).toBe(false)
+  })
+
   it('whitelists its own staged artifact writes — no scope-drift warning (step 7)', async () => {
     const dir = await startedGreen()
     mkdirSync(join(dir, 'src'), { recursive: true })

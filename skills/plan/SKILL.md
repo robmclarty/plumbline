@@ -309,7 +309,9 @@ The argument only seeds how you get there.
      Step 1 when the plan declares ranges, `/plumbbob:build` for Step 1 when it does not;
      a message that asks (`expand 2`, or any question) is answered from the detail file or
      `intent.md` and changes nothing; a message that directs is what to sharpen, cheap
-     now, before any code. The revert move vanishes there on its own: nothing has landed
+     now, before any code: make the change, give the plan as it now stands the cold read
+     again, and relay the card again, since a card over a read the plan has moved past
+     withholds its recommendation. The revert move vanishes there on its own: nothing has landed
      to wind back. The turn is your framed plan, then that block, and nothing after it:
      anything you would add goes above the `---` rule the block opens on.
    - **Open questions go first, as choices, where the host can.** When your tools

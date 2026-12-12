@@ -433,7 +433,9 @@ At a build pause it renders the turn entire, in this order:
     (`**1** to answer · 2 deferred`, or either half alone,
     [**D120 (deferred-questions)**](decisions.md#d120)).
 - `**Recommendation**:` the model's own call, read from the detail file's
-  `## Recommendation` section behind a CLI-prepended label.
+  `## Recommendation` section behind a CLI-prepended label. A plan card whose cold read
+  predates the last plan change prints `none current` there instead
+  ([the recommendation](presentation.md#the-recommendation)).
 - `[more details](.plumbbob/detail.md)`: the card's last line and its one link to the
   detail file, when the file holds something.
 
@@ -462,13 +464,18 @@ A later render of a boundary already shown prints its forward pointer alone, the
 Next Up line. `--full` prints the card, or the boundary, whatever the stamp says. `revert`
 and `abandon` clear the stamp, so the next pause renders whole. A stamp that cannot be
 written costs one more full card on a later turn, never this turn's output or exit code.
-`--plan` and `--driver` are never stamped.
+`--driver` is never stamped. `--plan` prints its card every time, and while the plan waits
+for its approval it stamps `plan <plan hash> <detail hash> <hash of the plan the detail was
+first shown under>`, which tells a reply to the card from a reply to a plan edited since and
+dates the cold read beside it.
 
 Three endings no session state can tell apart from those take a flag, so every tier's
 ending is emitted here rather than faked in a skill's prose: `--plan` renders the
 plan-pause ending (a leading `---` rule, since the model's framed plan precedes it, then a
 your-call block carrying the plan moves, the state table headed by Next Up, the
-recommendation, and the `more details` link; nothing is measured yet, so no Verdict),
+recommendation, and the `more details` link; nothing is measured yet, so no Verdict; when
+`intent.md` has changed since the card first showed the detail file and the file has not,
+the recommendation reads `none current. The cold read predates the last plan change.`),
 `--driver` renders a driver turn's pointer alone, which aims back at the step still open
 instead of forward at the next one, and `--harvest` renders a boundary harvest's lean
 table and the moves that settle it, from a `# Detail · Harvest` detail file
@@ -573,7 +580,8 @@ proportional); without it a deterministic fallback carries proof + seam + diffst
 `chore(<scope>): plan` and records a `plan <sha>` line, giving the plan its own commit so
 the first step's diff doesn't absorb the scaffold ([**D36 (plan-commit)**](decisions.md#d36));
 it records the plan pause's cold read the same way, beneath a `plan committed` line in
-the Log. Just before it stages the folder, `--plan` asks the `atis` on PATH what each undone
+the Log, or the card's `none current` line in its place when the plan changed after the
+read was shown. Just before it stages the folder, `--plan` asks the `atis` on PATH what each undone
 step's seam reaches and writes the answers to the build's `reach.json`, so they ride the plan
 commit; with no atis, or no usable answer, it writes nothing and its output is unchanged
 ([**D155 (reach-is-computed)**](decisions.md#d155)). Either form closes on its

@@ -105,7 +105,10 @@ reviewed at the same plan pause.
 At that pause it gives the framed plan a cold read (one adversarial pass under refine's
 lens, surfacing without appending) and writes the result into `.plumbbob/detail.md` as the
 recommendation `plumbbob handoff --plan` prints last: `Approve it`, or `Sharpen <the worst
-hole> first`, naming `/plumbbob:refine` when the read found more than one. The card also
+hole> first`, naming `/plumbbob:refine` when the read found more than one. A direction at
+the pause changes the plan, so the skill gives the changed plan the read again before it
+relays the card; a card over a read the plan has moved past withholds the recommendation
+([the recommendation](presentation.md#the-recommendation)). The card also
 says what approving publishes: the tracked build folder rides the branch into the PR, and
 a `keep it local` row runs `plumbbob start --local` on the open session, so the plan and
 finish commits land record-only and the folder never rides
@@ -328,6 +331,13 @@ and `defer Q3 until …` leaves one to the work, listed beneath the table.
 The plan pause's cold read is refine's tip: it surfaces the worst hole and names refine
 for the rest, so the full attack stays optional and arrives when the read says it would
 pay. Refine is where the real adversary looks; the cold read is an estimate.
+
+Refine writes `intent.md`, `research.md` on a restamp you agreed to, and
+`.plumbbob/detail.md` at the plan pause, and nothing else. While the plan is not yet
+decided, the card's recommendation is a read of the plan as it was, so once its edits are
+written refine reads the plan cold as it now stands, overwrites the detail file in the plan
+skill's shape (`# Detail · Plan · <title>`, three numbered findings at most,
+`## Recommendation` last), and ends the turn on `plumbbob handoff --plan`'s block.
 
 When the dashboard carries a `research predates a lockfile change: …` row, or a
 `research predates a dependency change: …` one, refine offers to

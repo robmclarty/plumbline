@@ -217,8 +217,9 @@ function planNudge(where: string, changed: boolean): string {
     approval +
     `Enter no step and build nothing on an approval: a step starts only when the human types \`/plumbbob:build\` or \`/plumbbob:run\`, and lands only on its own approval at its own pause. ` +
     `\`keep it local\` runs \`plumbbob start --local\`, then \`plumbbob handoff --plan\`, relayed whole. ` +
-    `A question is answered from \`${where}\` and \`.plumbbob/detail.md\`, changing nothing; direction is what to sharpen in the plan, ` +
-    `after which you run \`plumbbob handoff --plan\` and relay its block whole.`
+    `A question is answered from \`${where}\` and \`.plumbbob/detail.md\`, changing nothing; direction is what to sharpen in the plan. ` +
+    `Once the plan is edited, the recommendation in \`.plumbbob/detail.md\` is a read of the plan as it was: read the plan cold as it now stands and overwrite that file ` +
+    `(\`# Detail · Plan · <the title>\`, three numbered findings at most, \`## Recommendation\` last), then run \`plumbbob handoff --plan\` and relay its block whole.`
   )
 }
 

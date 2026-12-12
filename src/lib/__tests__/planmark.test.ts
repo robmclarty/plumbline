@@ -6,11 +6,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { diffLines, planEditUnseen, settlePlan } from '../planmark.ts'
+import { diffLines, planCard, planEditUnseen, planRead, settlePlan, stampPlanCard } from '../planmark.ts'
 import { foldVerdict, measureRange, parseBuildRanges, parseRecap, planRowFromEdit, recapLines, spentRowValue } from '../orient.ts'
 import type { BuildRange } from '../orient.ts'
 import { planEditMessage } from '../latch.ts'
-import { clearMark, intentPath, markPath, type PlanMark, readMark, readPause, stepPath, turnPath, writeMark, writePause } from '../sidecar.ts'
+import { clearMark, intentPath, markPath, pausePath, type PlanMark, readMark, readPause, readPlanCard, stepPath, turnPath, writeMark, writePause, writePlanCard } from '../sidecar.ts'
 import { cleanupTempRepos, makeTempRepo } from '../../../test/helpers/temp-repo.ts'
 
 afterAll(cleanupTempRepos)
@@ -294,5 +294,57 @@ describe('the mark file', () => {
     clearMark(dir, null)
     clearMark(dir, null)
     expect(readMark(dir, null)).toBeNull()
+  })
+})
+
+describe('the plan card stamp and the read it dates', () => {
+  function repo(plan: string): string {
+    const dir = makeTempRepo()
+    mkdirSync(join(dir, '.plumbbob'), { recursive: true })
+    writeFileSync(intentPath(dir, null), plan)
+    return dir
+  }
+
+  it('round-trips the three hashes, and reads the one-hash line an older CLI wrote', () => {
+    const dir = repo('# Plan\n')
+    expect(readPlanCard(dir, null)).toBeNull()
+    writePlanCard(dir, null, { plan: 'aa11', detail: 'bb22', read: 'cc33' })
+    expect(readPlanCard(dir, null)).toEqual({ plan: 'aa11', detail: 'bb22', read: 'cc33' })
+    writeFileSync(pausePath(dir, null), 'plan aa11\n')
+    expect(readPlanCard(dir, null)).toEqual({ plan: 'aa11', detail: null, read: null })
+    // A step's stamp, or a line with two hashes, is no plan card.
+    for (const other of ['2\n', 'landed 2\n', 'plan aa11 bb22\n']) {
+      writeFileSync(pausePath(dir, null), other)
+      expect(readPlanCard(dir, null), other).toBeNull()
+    }
+  })
+
+  it('dates a read to the plan it was first shown under, and a changed detail to the plan as it stands', () => {
+    const dir = repo('# Plan\n')
+    expect(planRead(dir, null, 'a read')).toBe('fresh') // no stamp: nothing to judge by
+    expect(stampPlanCard(dir, null, 'a read')).toBe('fresh')
+    writeFileSync(intentPath(dir, null), '# Plan\n\nedited\n')
+    expect(planCard(dir, null)).toBe('changed')
+    expect(planRead(dir, null, 'a read')).toBe('stale')
+    expect(planRead(dir, null, 'another read')).toBe('fresh')
+    expect(stampPlanCard(dir, null, 'a read')).toBe('stale')
+    // The card has shown over the edited plan, and the read is still the old plan's.
+    expect(planCard(dir, null)).toBe('shown')
+    expect(planRead(dir, null, 'a read')).toBe('stale')
+    expect(stampPlanCard(dir, null, 'another read')).toBe('fresh')
+  })
+
+  it('hashes the detail as the card shows it, so a file read back raw matches the one stamped', () => {
+    const dir = repo('# Plan\n')
+    stampPlanCard(dir, null, '## 1 A hole\nIts body.\n')
+    writeFileSync(intentPath(dir, null), '# Plan\n\nedited\n')
+    expect(planRead(dir, null, '## 1 A hole\n\nIts body.')).toBe('stale')
+  })
+
+  it('judges nothing when the plan cannot be read', () => {
+    const dir = makeTempRepo()
+    expect(stampPlanCard(dir, null, 'a read')).toBe('fresh')
+    expect(planRead(dir, null, 'a read')).toBe('fresh')
+    expect(readPlanCard(dir, null)).toBeNull()
   })
 })

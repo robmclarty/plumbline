@@ -135,6 +135,11 @@ rest, and the card closes on one link to the read itself:
 
 ![The plan pause under the framed plan](media/plan-pause.svg)
 
+The read is dated to the plan it read. Direct a change at this pause and the skill reads
+the changed plan cold again and rewrites the file before it relays the card; a card over a
+read the plan has moved past prints `**Recommendation**: none current. The cold read
+predates the last plan change.` and keeps the link.
+
 This plan carries no open question, so the card shows none. A plan that does tables them
 above its moves, a row per question with its why and the model's lean, and the Your Call
 block gains `yes to all leans` and `defer Q1 until <what settles it>`, which runs

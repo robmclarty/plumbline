@@ -630,11 +630,20 @@ describe('verify — the tick: check, self-review, validate, PAUSE, checkpoint',
 describe('refine — keep intent.md true: attack for holes + repair drift', () => {
   const { data, body } = parseSkill('refine')
 
-  it('inherits the session model, with Read + Edit and no Write', () => {
+  it('inherits the session model, with Read + Edit, and Write for the detail file', () => {
     expect(data.model).toBeUndefined()
     expect(data['allowed-tools']).toMatch(/\bRead\b/)
     expect(data['allowed-tools']).toMatch(/\bEdit\b/)
-    expect(data['allowed-tools']).not.toMatch(/\bWrite\b/)
+    expect(data['allowed-tools']).toMatch(/\bWrite\b/)
+  })
+
+  it('writes a fresh cold read at the plan pause and ends on the plan card', () => {
+    expect(data['allowed-tools']).toContain('Bash(plumbbob handoff:*)')
+    expect(body).toMatch(/At the plan pause, the card follows the edit/)
+    expect(body).toMatch(/overwrite `\.plumbbob\/detail\.md`/)
+    expect(body).toMatch(/`plumbbob handoff --plan`'s block, relayed\s+whole/)
+    // The scope line names every file the skill may write.
+    expect(body).toMatch(/touches `intent\.md`, `research\.md`\s+on a restamp the human agreed to, and `\.plumbbob\/detail\.md` at the plan pause/)
   })
 
   it('works at any point, refusing only with no active session', () => {

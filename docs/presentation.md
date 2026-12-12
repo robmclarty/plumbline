@@ -183,7 +183,10 @@ the card said. While a plan waits for its approval it holds `plan` and the
 hash of the plan the card showed, so a `looks good` typed in a fresh session
 still reaches the model as the plan's reply, and builds nothing, and a plan
 edited since brings the card back first
-([D171 (plan-reply-on-disk)](decisions.md#d171)). The stamp keeps no words,
+([D171 (plan-reply-on-disk)](decisions.md#d171)). Two more hashes follow it,
+the detail file the card showed and the plan that file was first shown under,
+which is how the card dates its cold read
+([the recommendation](#the-recommendation)). The stamp keeps no words,
 so the reminder prints whatever changed since: a rewritten detail file, an
 edit anywhere in the tree, a check that went red or came back green. The
 stamp used to hash what the card showed, and checkride's per-turn gate, which skips the test slot, rewrote the check row after nearly every
@@ -1191,6 +1194,27 @@ it names refine when the read found more than one, because refine is where
 the real adversary looks and the recommendation is an estimate. The plan
 commit records the read beneath a `plan committed` line in the Log, the
 build's first entry.
+
+A cold read is a read of one plan, so `plumbbob handoff --plan` dates it. The
+plan card's stamp in `PAUSE` reads `plan <plan hash> <detail hash> <hash of
+the plan the detail was first shown under>`. When `intent.md` has changed
+since and the detail file has not, the recommendation is advice about a plan
+that no longer exists, and the card withholds it for one line:
+
+```text
+**Recommendation**: none current. The cold read predates the last plan change.
+
+[more details](.plumbbob/detail.md)
+```
+
+The link stays, so the old findings are one click away and not passed off as
+current. Any rewrite of the detail file makes it a fresh read, which is why
+a direction at the plan pause, or a `/plumbbob:refine` run there, ends on a
+new cold read written over the file before the card is relayed. A stamp an
+older CLI wrote holds the plan's hash alone; its read counts as fresh and is
+dated on first sight. Nothing refuses: it is a line, not a gate, and over a
+decided plan nothing is judged. `plumbbob checkpoint --plan` records the same
+line in the Log in place of a stale read's recommendation and findings.
 
 ## The ladder
 

@@ -16,9 +16,11 @@
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { normalizeDetailHeadings } from './orient.ts'
 import {
   clearBase,
   intentPath,
+  type PlanCardStamp,
   type PlanMark,
   readBase,
   readMark,
@@ -91,15 +93,62 @@ function planHash(text: string): string {
 }
 
 /**
- * Stamp the plan card as shown over the plan as it stands, so its reply can
- * be told from a reply to a plan edited since. A plan that cannot be read
- * stamps nothing.
+ * Whether the cold read in the detail file is of the plan as it stands:
+ * `fresh`, or `stale` when the plan changed after the read was first shown.
  */
-export function stampPlanCard(root: string, slug?: string | null): void {
+export type PlanRead = 'fresh' | 'stale'
+
+/**
+ * A short hash of the detail file as a card shows it, so a file `handoff`
+ * settled on disk and the same file read back raw hash alike.
+ */
+function detailHash(detail: string): string {
+  return planHash(normalizeDetailHeadings(detail).trim())
+}
+
+/**
+ * The hash of the plan a detail file was first shown under. A detail the
+ * stamp already knows keeps the plan it was dated to; one the stamp has not
+ * seen (rewritten since, or stamped by a CLI that kept no read) is a read of
+ * the plan as it stands.
+ */
+function readUnder(stamp: PlanCardStamp | null, detail: string, plan: string): string {
+  return stamp !== null && stamp.read !== null && stamp.detail === detail ? stamp.read : plan
+}
+
+/**
+ * Stamp the plan card as shown over the plan as it stands, so its reply can
+ * be told from a reply to a plan edited since, and date the cold read shown
+ * beside it. A plan that cannot be read stamps nothing and judges nothing.
+ *
+ * The model writes the detail file by hand, so the date is kept here and not
+ * in the file: an edit to any part of the file makes it a new read, and a
+ * reprint over a changed plan leaves an old one old.
+ */
+export function stampPlanCard(root: string, slug: string | null | undefined, detail: string): PlanRead {
   const intent = readIntent(root, slug)
-  if (intent !== null) {
-    writePlanCard(root, slug, planHash(intent))
+  if (intent === null) {
+    return 'fresh'
   }
+  const plan = planHash(intent)
+  const shown = detailHash(detail)
+  const read = readUnder(readPlanCard(root, slug), shown, plan)
+  writePlanCard(root, slug, { plan, detail: shown, read })
+  return read === plan ? 'fresh' : 'stale'
+}
+
+/**
+ * Whether the detail file is a read of the plan as it stands, judged against
+ * the plan card's stamp and writing nothing. With no stamp to judge by, or a
+ * detail the stamp has not seen, the read is fresh.
+ */
+export function planRead(root: string, slug: string | null | undefined, detail: string): PlanRead {
+  const intent = readIntent(root, slug)
+  if (intent === null) {
+    return 'fresh'
+  }
+  const plan = planHash(intent)
+  return readUnder(readPlanCard(root, slug), detailHash(detail), plan) === plan ? 'fresh' : 'stale'
 }
 
 /**
@@ -114,7 +163,7 @@ export function planCard(root: string, slug?: string | null): PlanCard | null {
   if (shown === null || intent === null) {
     return null
   }
-  return shown === planHash(intent) ? 'shown' : 'changed'
+  return shown.plan === planHash(intent) ? 'shown' : 'changed'
 }
 
 /** A stamped plan card: over the plan as it reads, or over one edited since. */

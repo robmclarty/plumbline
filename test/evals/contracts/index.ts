@@ -20,5 +20,6 @@ import { c15 } from './c15-grain.eval.ts'
 import { c16 } from './c16-split.eval.ts'
 import { c17 } from './c17-plan-reply.eval.ts'
 import { c18 } from './c18-acp-click.eval.ts'
+import { c19 } from './c19-refine-card.eval.ts'
 
-export const CONTRACTS: ReadonlyArray<Contract> = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18]
+export const CONTRACTS: ReadonlyArray<Contract> = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19]
