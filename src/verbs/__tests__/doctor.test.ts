@@ -10,7 +10,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { doctor, inspectLegacy, migrateSidecar } from '../doctor.ts'
@@ -110,12 +110,19 @@ async function doctorWithHome(
   env?: GateEnv,
 ): Promise<{ readonly code: number; readonly stdout: string }> {
   const saved = process.env.HOME
+  const savedPath = process.env.PATH
   process.env.HOME = home
+  // The gate's probes run `node` off PATH. A version manager's shim (mise,
+  // asdf) reads its config under HOME and refuses under a temp one, so the
+  // node running this test goes first.
+  process.env.PATH = `${dirname(process.execPath)}${delimiter}${savedPath ?? ''}`
   try {
     return await captureIoAsync(() => doctor(cwd, args, env))
   } finally {
     if (saved === undefined) delete process.env.HOME
     else process.env.HOME = saved
+    if (savedPath === undefined) delete process.env.PATH
+    else process.env.PATH = savedPath
   }
 }
 
