@@ -1,6 +1,6 @@
 {
   "name": "plumbbob",
-  "version": "0.17.4",
+  "version": "0.17.5",
   "description": "Attention-first build process: 18 skills, four hooks, and a CLI that keep you the decider. Guidance on the work, a latch on the record.",
   "keywords": [
     "claude-code",

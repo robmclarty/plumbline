@@ -5,6 +5,45 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.5] - 2026-12-11
+
+- **Added:** `plumbbob acp`, a proxy in front of Claude's ACP bridge that serves a build
+  to Zed with the cards as buttons. When a turn closes on a pause, a stop or a plan card,
+  it asks the editor through a permission request, and a pressed button goes to the agent
+  as the person's next prompt, so the latch counts it as it counts a typed reply. The
+  buttons are a closed list per card; a run, a finish, a build and a discard stay typed. A
+  press counts only for the card on show, from a client with a person at it, and no faster
+  than 400 ms. The buttons are a spike until the card's shape and the floor are judged in
+  Zed. D172 (click-is-a-turn).
+- **Added:** `status --json` carries the card on the table, its text and a hash of what it
+  was read from, and offers no approval while the check or the proof is red.
+- **Fixed:** the plan card no longer recommends a plan that has changed (#14). After
+  `/plumbbob:refine` or a direction at the plan pause, the card kept the cold read of the
+  plan as it was. `plumbbob handoff --plan` now dates the read to the plan it read: when
+  the plan has changed and `.plumbbob/detail.md` has not, the card ends on
+  `**Recommendation**: none current. The cold read predates the last plan change.` and
+  keeps the `more details` link, and `plumbbob checkpoint --plan` records the same line in
+  the Log. Nothing refuses. D173 (read-dated-to-plan).
+- **Changed:** `/plumbbob:refine`, run while the plan waits on its card, writes a fresh
+  short cold read over `.plumbbob/detail.md` once its edits are written and ends on the
+  plan card, and the plan-pause turn hook says the same for a plain direction. Refine's
+  tools gain `Write` and `plumbbob handoff` for it.
+- **Changed:** the plan card's `PAUSE` stamp holds three hashes where it held one. A stamp
+  an earlier version wrote reads as a fresh cold read and is dated on first sight; a
+  session still on an earlier version reads the new stamp as no plan card.
+- **Fixed:** a mid-build `plumbbob handoff --plan` printed a step's, a range's or a
+  harvest's recommendation under the plan card. A detail file whose header names one of
+  those is no read of the plan, and the plan card shows nothing of it.
+- **Fixed:** a backtick, a quote or a dollar sign typed after `/plumbbob:build` or
+  `/plumbbob:run` stopped the turn at the host's shell check. The turn hook records what
+  was typed in `.plumbbob/INVOKED`, and the skills read it through `status --typed`, so
+  the text never passes through a shell.
+- **Fixed:** two doctor tests failed where `node` resolves to a version manager's shim,
+  which refused its config under the test's temporary home.
+- **Added:** eval contracts c18 (a step lands through `plumbbob acp` only on a person's
+  click; 5/5 over four arms, 1/1 over six) and c19 (a refine at the plan card, and the
+  advice on it; 5/5).
+
 ## [0.17.4] - 2026-12-03
 
 - **Fixed:** a `looks good` sent at a plan card in a fresh session (a scripted `-p` turn
