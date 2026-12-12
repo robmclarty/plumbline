@@ -1199,7 +1199,8 @@ A cold read is a read of one plan, so `plumbbob handoff --plan` dates it. The
 plan card's stamp in `PAUSE` reads `plan <plan hash> <detail hash> <hash of
 the plan the detail was first shown under>`. When `intent.md` has changed
 since and the detail file has not, the recommendation is advice about a plan
-that no longer exists, and the card withholds it for one line:
+that no longer exists, and the card withholds it for one line
+([D173 (read-dated-to-plan)](decisions.md#d173)):
 
 ```text
 **Recommendation**: none current. The cold read predates the last plan change.

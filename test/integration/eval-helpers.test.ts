@@ -816,6 +816,18 @@ describe('turn-anatomy readers (the shape every ending is measured against)', ()
     return pauseAt(repo)
   }
 
+  // The paused fixture with the plan's cold read in the detail file, which is
+  // what the plan card ends on. A step's detail is no read of the plan, and
+  // the plan card shows nothing of it.
+  function planReadFixture(): string {
+    const repo = pausedFixture()
+    writeFileSync(
+      join(repo, '.plumbbob', 'detail.md'),
+      '# Detail · Plan · Eval fixture\n\n## 1 Step 2 names no test\n\nIts seam holds no test file.\n\n## Recommendation\n\nApprove it. The one finding is small.\n',
+    )
+    return repo
+  }
+
   // What a build turn leaves in a fixture by the time it hands off: step 1 in
   // flight, its seam built, a green gate, and the detail file written.
   function pauseAt(repo: string): string {
@@ -1068,7 +1080,7 @@ describe('turn-anatomy readers (the shape every ending is measured against)', ()
   })
 
   it('cuts the plan pause to the tail under the seam rule, past the framed plan', () => {
-    const { stdout } = runCli(pausedFixture(), ['handoff', '--plan'])
+    const { stdout } = runCli(planReadFixture(), ['handoff', '--plan'])
     const framed = ['Here is the plan, three steps and two constraints.', '', '1. Build the greeting.', stdout].join('\n')
     // Read whole, the model's own plan above the rule is a stray; cut to the
     // tail, the block stands alone — which is why the plan tier reads the tail.
@@ -1081,7 +1093,7 @@ describe('turn-anatomy readers (the shape every ending is measured against)', ()
   })
 
   it('files the plan pause\'s Deferred line as a part of its own, between the table and the moves, never a stray — D120 (deferred-questions)', () => {
-    const repo = pausedFixture()
+    const repo = planReadFixture()
     const intent = join(repo, '.plumbbob', 'builds', EVAL_SLUG, 'intent.md')
     const questions = [
       '',

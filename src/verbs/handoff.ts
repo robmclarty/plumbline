@@ -128,6 +128,7 @@ import {
   parseOrderedSteps,
   parseParkTotals,
   parseRecap,
+  parseDetailStep,
   parseRecommendation,
   parseSections,
   parseSteps,
@@ -266,9 +267,13 @@ export function handoff(cwd: string, args: ReadonlyArray<string> = []): number {
     // The same stamp dates the cold read: a detail file the plan has moved
     // past is advice about a plan that no longer exists, so the card
     // withholds it and says so.
-    const read = inFlight === null && !planDecided(readOr(checkpointsPath(root, slug))) ? stampPlanCard(root, slug, detail) : 'fresh'
+    // The detail file is one per session, so mid-build it can hold a step's
+    // review, a range's or a harvest's. None of those is a read of the plan,
+    // and the plan card shows nothing of them.
+    const coldRead = isPlanRead(detail) ? detail : ''
+    const read = inFlight === null && !planDecided(readOr(checkpointsPath(root, slug))) ? stampPlanCard(root, slug, coldRead) : 'fresh'
     const command = reprintCommand('--plan', undefined, named)
-    return emit(root, { tier: 'decision', render: 'plan', command }, cardFoot(plan, detail, detailWhere, read === 'stale'))
+    return emit(root, { tier: 'decision', render: 'plan', command }, cardFoot(plan, coldRead, detailWhere, read === 'stale'))
   }
 
   const explicit = rest.find((a) => /^\d+$/.test(a))
@@ -991,6 +996,15 @@ function harvestCallBlock(example: string | null): string {
     callLine('anything that reads as direction', 'I change the lean and say what moved; nothing is recorded until you approve'),
     callLine('`expand`, or any question', 'I show more of what is there; nothing changes'),
   ].join('\n')
+}
+
+/**
+ * Whether a detail file can be the plan's cold read: its header names no
+ * step, no range and no harvest. A file written without a header counts, since
+ * the plan pause never required one.
+ */
+function isPlanRead(detail: string): boolean {
+  return parseDetailStep(detail) === null && parseDetailRange(detail) === null && !isHarvestDetail(detail)
 }
 
 /**

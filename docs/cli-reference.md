@@ -1401,7 +1401,7 @@ stays git-excluded; a session is live iff `STATE` is present.
       SEAM                 # untracked — the in-flight step's declared paths (awareness, not a lock)
       SPIKE                # untracked — marker, present while a spike fork is open
       TICK                 # untracked — the TURN value stamped when the step was entered; with TURN, the latch's whole state
-      PAUSE                # untracked: which card has shown, a step's pause or (`landed <n>`) its boundary, so a repeat prints its one line (D110 (reply-after-the-card))
+      PAUSE                # untracked: which card has shown, a step's pause, (`landed <n>`) its boundary, or (`plan <hashes>`) the plan card, so a repeat prints its one line (D110 (reply-after-the-card))
       STOP                 # untracked: the range the stop card last showed and the TURN it printed in, read by harvest's latch (D103 (stop-latched))
       MARK                 # untracked: the plan as last approved, a copy of intent.md under the TURN and step it was taken at, with the plan you last typed over while an edit waits, which an edit is measured against (D162 (plan-edit-shown))
       BASE                 # untracked: the plan as it stood when a grant was typed with --plan-edits, and the steps that have landed a plan edit under it (D163 (plan-edits-grant))

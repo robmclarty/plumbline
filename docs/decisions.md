@@ -722,7 +722,9 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   2026-09-02, before release: the archive moved from the commit body to the ledger, Rob's call.) (Revised
   2026-09-16: `checkpoint` records the file only when its `# Detail · Step N` header names the step
   landing, or names no step, because a detail written after its own step had landed would otherwise
-  ride into the next step's entry; it clears the file either way.) Hidden detail is always counted and pointed at (the
+  ride into the next step's entry; it clears the file either way.) (Revised 2026-12-11: the plan's cold read
+  is dated to the plan it read, and `/plumbbob:refine` writes the file too at the plan pause,
+  [**D173 (read-dated-to-plan)**](#d173).) Hidden detail is always counted and pointed at (the
   visible highlights carry the count, the `expand` move the affordance), because a silent cut reads as
   coverage. Code stays out of the default turn with one exception: a diff of 20 changed lines or fewer rides
   inline below the readout, and anything larger stays in the working tree behind the diffstat row, because
@@ -2434,6 +2436,27 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   what they read) without the person having to type it. Amends [**D127 (state-as-data)**](#d127),
   [**D128 (one-door)**](#d128) and [**D65 (human-typed-grants)**](#d65). *Tagged in* `lib/acp.ts`, `verbs/acp.ts`,
   `lib/moves.ts`, `verbs/status.ts`, `verbs/handoff.ts`, `docs/cli-reference.md` and `docs/acp.md`.
+- <a id="d173"></a>**D173 (read-dated-to-plan): The plan card's recommendation is dated to the plan it read.**
+  `handoff --plan` stamps `PAUSE` with three hashes: the plan it showed, the detail file it showed beside it, and
+  the plan that detail was first shown under. When the plan has changed and the detail has not, the card withholds
+  the recommendation for one line, `none current. The cold read predates the last plan change.`, keeps the
+  `more details` link, and `checkpoint --plan` records the same line in the Log where the read would sit. Any
+  rewrite of the detail file is a new read of the plan as it stands, a plan put back to the text it was read
+  under takes its read back, and a stamp an older CLI wrote (the plan's hash alone) is read as fresh and dated on
+  first sight, since calling it stale would be a guess. Nothing refuses, as nothing refuses on stale research
+  ([**D158 (research-is-dated)**](#d158)), and over a decided plan nothing is judged. The date lives in `PAUSE`
+  and not in the file, because the model writes the file by hand: a stamp inside it would survive an edit to the
+  recommendation alone and call a new read old. `/plumbbob:refine`, run while the plan waits on its card, and the
+  plan-pause turn hook, on a direction, both write a fresh short read over `.plumbbob/detail.md` once the plan
+  is edited and end on the card, so refine's scope is `intent.md`, `research.md` on a restamp, and the detail
+  file at the plan pause. A detail file whose header names a step, a range or a harvest is no read of the plan,
+  and the plan card shows nothing of it. Found as issue #14: a refine settled the cold read's first finding and
+  the card went on recommending it, word for word. *because* advice about a plan that no longer exists is worse
+  than none, only the CLI can tell every time ([**P7 (deterministic-first)**](../keyframes.md)), and only a new
+  read gives the person fresh advice. Amends [**D83 (card-teaches-itself)**](#d83), whose decision turn ends on
+  the recommendation, and [**D81 (detail-file)**](#d81). *Tagged in* `lib/planmark.ts`, `lib/sidecar.ts`,
+  `verbs/handoff.ts`, `verbs/checkpoint.ts`, `verbs/turn.ts`, the `refine` and `plan` skills, `docs/presentation.md`
+  and eval c19 (`test/evals/contracts/c19-refine-card.eval.ts`), written and not yet run.
 
 ### Superseded
 

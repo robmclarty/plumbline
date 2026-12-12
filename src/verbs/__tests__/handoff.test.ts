@@ -2572,6 +2572,20 @@ describe('handoff --plan — a recommendation dated to the plan it read', () => 
     expect(out).not.toContain(MORE_DETAILS)
   })
 
+  it("shows nothing of a step's, a range's or a harvest's detail under the plan card, since none is a read of the plan", async () => {
+    const dir = await started() // step 1 done, 2 and 3 planned
+    writeFileSync(stepPath(dir), '2\n')
+    for (const header of ['# Detail · Step 2 · Second', '# Detail · Range 1 · the review', '# Detail · Harvest']) {
+      writeFileSync(detailPath(dir), `${header}\n\n## Recommendation\n\nApprove the step. The gate is green.\n`)
+      const out = card(dir)
+      expect(out, header).not.toContain('**Recommendation**')
+      expect(out, header).not.toContain(MORE_DETAILS)
+    }
+    // A file with no header may be the plan's read, as it always could.
+    writeFileSync(detailPath(dir), '## Recommendation\n\nApprove it. The plan is sound.\n')
+    expect(card(dir).endsWith(`**Recommendation**: Approve it. The plan is sound.\n\n${MORE_DETAILS}`)).toBe(true)
+  })
+
   it('judges nothing over a decided plan, whose card keeps the stamp it found', async () => {
     const dir = await started()
     writeFileSync(detailPath(dir), READ)
