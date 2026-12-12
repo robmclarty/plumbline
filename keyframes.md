@@ -142,6 +142,9 @@ stays the log.
 - **D132 (scenario-evals)**: An opt-in `scenarios` slot runs the eval contracts the Scenarios
   point at, so "linked" and "passing" sit side by side.
   - because: the `intent` slot proves a pointer resolves, not that what it points at passes.
+- **D173 (read-dated-to-plan)**: The plan card's recommendation is dated to the plan it read;
+  a stale one is withheld, and the card says so.
+  - because: advice about a plan that no longer exists is worse than none.
 
 ## Taste
 

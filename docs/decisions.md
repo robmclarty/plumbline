@@ -2456,7 +2456,9 @@ enforcement of the checkpoint tick, while the work plane stays guidance ([**D10 
   read gives the person fresh advice. Amends [**D83 (card-teaches-itself)**](#d83), whose decision turn ends on
   the recommendation, and [**D81 (detail-file)**](#d81). *Tagged in* `lib/planmark.ts`, `lib/sidecar.ts`,
   `verbs/handoff.ts`, `verbs/checkpoint.ts`, `verbs/turn.ts`, the `refine` and `plan` skills, `docs/presentation.md`
-  and eval c19 (`test/evals/contracts/c19-refine-card.eval.ts`), written and not yet run.
+  and eval c19 (`test/evals/contracts/c19-refine-card.eval.ts`), whose first sweep
+  ([the 2026-12-11-refine-card receipt](evals/2026-12-11-refine-card.md), 5/5) saw refine write a new read in every
+  run.
 
 ### Superseded
 
